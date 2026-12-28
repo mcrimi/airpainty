@@ -265,7 +265,7 @@ function framed(pic) {                                              // an instan
 
 /* ---------- a brush per hand ---------- */
 let spots = null; const HOLD = { pot: 420, left: 620, other: 900, tile: 1800 };      // a hand that is up while its owner looks at the pictures must not open one
-const front = () => ['take', 'shot', 'how', 'book'].find(id => !$(id).hidden);      // a card that has the screen to itself
+const front = () => ['take', 'shot', 'how', 'book', 'wait'].find(id => !$(id).hidden);      // a card that has the screen to itself
 function chips() {                                                  // what a finger can pick now, with its place and how far around it still counts
   if (spots) return spots; const f = front(), from = f ? [$(f)] : [$('bar'), $('left'), $('right'), $('kinds')], o = $('app').getBoundingClientRect();
   return spots = from.flatMap(f => [...f.querySelectorAll('.chip')]).filter(b => !b.disabled && !b.dataset.own && b.offsetWidth).map(b => { let x = 0, y = 0, e = b; for (; e && e !== $('app'); e = e.offsetParent) { x += e.offsetLeft - (e.scrollLeft && e !== b ? e.scrollLeft : 0) + (e !== b ? e.clientLeft : 0); y += e.offsetTop - (e.scrollTop && e !== b ? e.scrollTop : 0) + (e !== b ? e.clientTop : 0); } const pot = b.classList.contains('pot'), side = b.parentNode === $('left'); return { b, x, y, w: b.offsetWidth, h: b.offsetHeight, up: !!b.closest('.card'), far: pot ? 26 : 18, hold: +b.dataset.slow || (pot ? HOLD.pot : side ? HOLD.left : b.dataset.piece ? HOLD.tile : HOLD.other) }; });
@@ -335,7 +335,7 @@ for (const v of [$('view'), $('stage')]) {
   v.onpointerup = v.onpointercancel = e => { const o = fingers.get(e.pointerId); if (o) { if (e.type === 'pointercancel') o.lost = true; letGo(o); } fingers.delete(e.pointerId); };
   v.onpointerleave = () => { hover = null; stale = true; };
 }
-addEventListener('keydown', e => { if ($('app').hidden || /INPUT|TEXTAREA/.test(e.target.tagName)) return; if ((e.metaKey || e.ctrlKey) && e.key === 'z') { e.preventDefault(); act.undo(); } if (e.key === 'Escape') { const f = front(); if (f === 'shot') closeShot(); else if (f === 'book') book(false); else if (f === 'how') how(false); else if (f === 'take') film.close(); else { more(false); kinds(false); } } });
+addEventListener('keydown', e => { if ($('app').hidden || /INPUT|TEXTAREA/.test(e.target.tagName)) return; if ((e.metaKey || e.ctrlKey) && e.key === 'z') { e.preventDefault(); act.undo(); } if (e.key === 'Escape') { const f = front(); if (f === 'shot') closeShot(); else if (f === 'book') book(false); else if (f === 'how') how(false); else if (f === 'take') film.close(); else if (f === 'wait') lobby.skip(); else { more(false); kinds(false); } } });
 
 /* ---------- what to do next: one hint at a time, shown rather than told, and only when it is needed ---------- */
 const taught = { paint: 0, page: 0, color: 0, self: 0, sticker: 0, press: 0, last: 0 }; let close = 0, note = null, lastHand = 0, firstHand = 0, nobody = 0, begun = 0, held = null;
@@ -346,12 +346,12 @@ function goodSpot() {
   return best || [box.w * .34, box.h * .5];
 }
 function guide(t) {
-  let s = '', g = null; $('load').hidden = progress === null; const pinch = S.way === 'pinch', quiet = !!easel.live.length || [...brushes.values()].some(b => b.busy) || fingers.size > 0, hand = [...brushes.values()][0]; if (scene && there && !stage.people) nobody ||= t; else nobody = 0; if (brushes.size) firstHand ||= t; begun ||= t;
+  let s = '', g = null; const soon = waitingForMe() && !asking; $('load').hidden = !soon; const pinch = S.way === 'pinch', quiet = !!easel.live.length || [...brushes.values()].some(b => b.busy) || fingers.size > 0, hand = [...brushes.values()][0]; if (scene && there && !stage.people) nobody ||= t; else nobody = 0; if (brushes.size) firstHand ||= t; begun ||= t;
   const me = scene && there && stage.skin && stage.faces.length; const color = S.color === 'rainbow' ? onSheet('#ee86b4') : onSheet(S.color), at = (key, make) => held?.key === key ? held.at : (held = { key, at: make() }).at;
   if (still || busySave || front() || !$('kinds').hidden || !$('more').hidden) s = note && t < note.till ? note.text : '';
   else if (note && t < note.till) s = note.text;
-  else if (progress !== null) { s = progress < 1 ? 'Getting ready to see you' : 'Almost ready'; $('load').style.width = progress * 100 + '%'; }
-  else if (stream && scene && !there && !mirror && (mirrorOn || coming) && (!tracker || taught.paint)) s = 'Cutting you out like paper';
+  else if (asking && t - asking > 700) s = 'Allow the camera to see yourself here';
+  else if (soon && !quiet && (progress !== null || taught.paint)) { const p = howFar(); s = p < HEAVY ? 'Getting ready to see you' : 'Almost ready'; $('load').style.width = p * 100 + '%'; }
   else if (stream && scene && mirror && (!there || nobody && t - nobody > 1500)) { s = 'Step in front of the camera'; g = { do: 'back', at: [box.w / 2, box.h * .5] }; }
   else if (stream && tracker) {
     if (stage?.faces[0]?.near > 1.6) close ||= t; else close = 0; if (close && t - close > 2500) { s = 'Take a step back'; g = { do: 'back', at: [mid.L + 150, box.h * .5] }; }
@@ -369,6 +369,20 @@ function guide(t) {
   if (g) coach.show({ color, size: clampTo(Math.min(box.h * .27, box.w * .3), 110, 220), to: null, ...g }); else coach.hide(); if (guide.s !== s) { guide.s = s; $('hintText').textContent = s; film.mark('hint', { s }); } $('hint').hidden = !s;
 }
 
+/* ---------- the wait at the beginning ---------- */
+/* It has the screen to itself once: until the child stands in the picture, or somebody would rather paint already. After that a small bar in the hint is enough. */
+const lobby = { room: null, state: 'new', since: 0,
+  step(t, ms) {
+    if (this.state === 'over' || this.state === 'new' && !waitingForMe()) return; const el = $('wait'), on = waitingForMe();
+    if (this.state === 'new') { this.state = 'on'; this.since = t; this.room = new AirWait($('waitArt'), onSheet); el.hidden = false; el.classList.remove('gone'); spots = null; more(false); kinds(false); film.mark('wait', { on: true }); }
+    const failed = !on && !stream, p = on ? howFar() : 1, done = this.room.step(failed ? this.room.p : p, ms, calm); el.setAttribute('aria-valuenow', Math.round(this.room.p * 100));
+    const text = asking && t - asking > 900 ? 'Allow the camera, so you can be in the picture' : p < HEAVY ? t - lastByte > 9000 ? 'The internet is slow. Still loading' : 'Getting your picture ready' : done ? 'Here you are' : 'Almost ready';
+    if (text !== this.text && !failed) $('waitText').textContent = $('said').textContent = this.text = text; $('waitNote').style.visibility = asking && t - asking > 900 ? 'hidden' : ''; if (failed || !on && done) this.end();
+  },
+  end() { if (this.state !== 'on') return; this.state = 'over'; const el = $('wait'), s = now(); el.classList.add('gone'); film.mark('wait', { ms: Math.round(s - this.since) }); setTimeout(() => { el.hidden = true; spots = null; $('app').focus(); }, calm ? 0 : 700); lastHand = s; begun = s; },
+  skip() { this.end(); $('wait').hidden = true; spots = null; } };
+$('waitGo').onclick = () => lobby.skip();
+
 /* ---------- every refresh of the screen ---------- */
 function flat(c, x, y, w, h) { c.fillStyle = '#ecebe2'; c.fillRect(x, y, w, h); c.drawImage(easel.paint, x, y, w, h); c.globalCompositeOperation = 'multiply'; c.drawImage(AirArt.render(S.page, S.who, Math.min(2400, w)), x, y, w, h); c.globalCompositeOperation = 'source-over'; }
 let last = 0, plain = null, camNew = false, slow = 0, odd = false, hushed = 0;
@@ -385,10 +399,10 @@ function frame(t) {
   const b = S.tool === 'sticker' ? [...brushes.values()].find(b => !b.chip && !front()) : null, f = fingers.size ? [...fingers.values()][0] : null; ghost(b ? [b.x, b.y] : f?.holds ? [f.gx, f.gy] : !hands.list.length ? hover : null, b?.holds || f?.holds);
   if (scene) {
     odd = !odd; if (easel.dirty && (odd || !easel.live.length)) { stage.put('art', easel.paint); easel.dirty = false; }
-    stage.pointers = still ? [] : [...brushes.values()]; stage.hov = still ? [] : over; stage.flash = flash; stage.busy = works; stage.draw(ms / 1000, 2);
-    if (gap < 400) slow += ((gap > 27 ? 1 : 0) - slow) * .02; if (slow > .7 && thin > .7 && !document.hidden) { thin *= .8; slow = .2; layout(); film.mark('coarser', { thin }); }        // a slow graphics chip gets a coarser picture, not a slower one
+    stage.pointers = still ? [] : [...brushes.values()]; stage.hov = still ? [] : over; stage.flash = flash; stage.busy = works; const hidden = lobby.state === 'on' && now() - lobby.since > 600; if (!hidden || (lobby.n = (lobby.n || 0) + 1) % 6 === 0) stage.draw(ms / 1000, 2);      // nobody sees it behind the wait, and the trackers need the machine
+    if (gap < 400 && lobby.state !== 'on') slow += ((gap > 27 ? 1 : 0) - slow) * .02; if (slow > .7 && thin > .7 && !document.hidden) { thin *= .8; slow = .2; layout(); film.mark('coarser', { thin }); }        // a slow graphics chip gets a coarser picture, not a slower one
   } else drawPanel(over);
-  guide(now()); if (coach.busy !== false) coach.tick(now(), ms); if (!$('how').hidden) playCards($('how'), t); film.frame(t, gap, now() - t);
+  lobby.step(now(), ms); guide(now()); if (coach.busy !== false) coach.tick(now(), ms); if (!$('how').hidden) playCards($('how'), t); film.frame(t, gap, now() - t);
 }
 function drawPanel(over) {
   const key = over.join(); if (key !== drawPanel.key) { drawPanel.key = key; stale = true; } if (!(camNew || easel.dirty || stale)) return;
@@ -408,6 +422,6 @@ const film = AirFilm({ box: () => box, picture: () => scene ? $('stage') : plain
 /* ---------- start ---------- */
 function enter(cam) { AirPoster.stop(); $('app').insertBefore($('stage'), $('view')); $('poster').hidden = true; $('app').hidden = false; flash = 0; if (deep) stage.fold = { back: 0, front: 0, kid: 0 }; layout(); refresh(); openPage(S.page, true); $('app').focus(); if (cam) startCamera(); }
 window.AirSheet?.css?.(); build(); refresh(); requestAnimationFrame(frame);
-$('start').onclick = () => enter(true); $('mouse').onclick = () => enter(false);
+addEventListener('DOMContentLoaded', () => { $('start').onclick = () => enter(true); $('mouse').onclick = () => enter(false); if (window.early) $(window.early).click(); });      // whoever pressed before all was here is not forgotten
 addEventListener('pagehide', () => { if (saving) keepPainting(); }); document.addEventListener('visibilitychange', () => { if (document.hidden && saving) keepPainting(); });
 if (navigator.mediaDevices?.getUserMedia && !navigator.connection?.saveData) setTimeout(() => download(), 600);

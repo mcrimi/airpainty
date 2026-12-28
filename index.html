@@ -71,6 +71,12 @@ h1{font-size:clamp(54px,7.4vw,104px);line-height:.9;letter-spacing:-.01em;margin
 #count{position:absolute;inset:0;margin:auto;width:max-content;height:max-content;font:400 min(40vh,56vw)/1 "Bagel Fat One",Figtree,sans-serif;color:var(--light);-webkit-text-stroke:min(3vh,16px) var(--ink);paint-order:stroke fill;z-index:7;pointer-events:none}
 #hint{position:absolute;transform:translateX(-50%);width:max-content;background:var(--light) var(--sheet);color:var(--ink);border:3px solid var(--ink);padding:10px 26px;border-radius:20px;font-weight:700;font-size:24px;line-height:1.2;text-align:center;pointer-events:none;z-index:4;animation:come .5s ease}
 @keyframes come{from{opacity:0}}
+#wait{position:absolute;inset:0;z-index:7;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:16px;text-align:center;background:var(--light) var(--sheet);animation:come .4s ease;transition:opacity .7s ease}
+#wait.gone{opacity:0;pointer-events:none}
+#wait canvas{width:min(560px,88vw,76vh);aspect-ratio:22/15;mix-blend-mode:multiply}
+#waitText{margin:6px 0 0;font-weight:700;font-size:30px;line-height:1.2;max-width:22ch;min-height:1.2em}
+#wait small{font-size:17px;color:var(--faint)}
+#waitGo{flex-direction:row;margin-top:18px;min-height:64px;padding:0 26px;font-size:18px;animation:come .6s ease 3s both}
 #hint i{display:block;height:8px;margin-top:8px;border-radius:4px;background:var(--red);width:0;transition:width .4s ease}
 .card{position:absolute;z-index:5;background:var(--paper) var(--tray);border:3px solid var(--ink);border-radius:26px;padding:16px;animation:come .35s ease}
 #book{display:grid;grid-template-rows:auto auto minmax(0,1fr);gap:14px;overflow:hidden}
@@ -128,7 +134,7 @@ claude-share,claude-comment{--claude-color:#26282a;--claude-background:#f0efe9;-
 .narrow .chip{font-size:15px;border-radius:14px}
 .narrow #bar{gap:7px}.narrow #bar .chip{flex:1 1 0;gap:6px;padding:0 6px;font-size:15px}.narrow #bar .own{flex:0 0 44px;height:44px}
 .narrow #left{gap:7px}
-.narrow #hint{font-size:18px;padding:8px 16px}
+.narrow #hint{font-size:18px;padding:8px 16px}.narrow #waitText{font-size:22px}.narrow #wait small{font-size:15px}.narrow #waitGo{margin-top:8px;min-height:52px;font-size:16px}
 .narrow .card{padding:10px;border-radius:20px}
 .narrow #book{gap:9px}.narrow #tabs{gap:5px}.narrow #tabs .chip{font-size:min(13px,3.4vw);letter-spacing:-.01em;min-height:46px;padding:2px 1px}.narrow #tabs .chip canvas{display:none}.narrow #head h2{font-size:22px;line-height:46px}.narrow #head>.chip{min-width:46px;min-height:42px;padding:0 8px;--i:30px}
 .narrow #grid{gap:8px}.narrow #grid .chip{padding:5px 5px 7px;font-size:14px}.narrow #grid .in{width:28px;height:28px;--i:20px;left:8px;top:8px}
@@ -166,6 +172,7 @@ claude-share,claude-comment{--claude-color:#26282a;--claude-background:#f0efe9;-
   <div id="bar" role="toolbar" aria-label="Pictures"></div>
   <div id="right" role="group" aria-label="Colors"></div>
   <div id="count" aria-hidden="true" hidden></div>
+  <section id="wait" role="progressbar" aria-label="Getting ready" aria-valuemin="0" aria-valuemax="100" hidden><canvas id="waitArt" aria-hidden="true"></canvas><p id="waitText"></p><small id="waitNote">The first time takes a little longer.</small><button class="chip" id="waitGo"><span>Paint while it loads</span></button></section>
   <div id="hint" hidden><span id="hintText"></span><i id="load" hidden></i></div>
   <section id="kinds" class="card" aria-label="Brushes" hidden></section>
   <section id="book" class="card" role="dialog" aria-label="Pictures" hidden><div id="head"></div><div id="spellBox"></div><div id="shelf"></div></section>
@@ -176,6 +183,7 @@ claude-share,claude-comment{--claude-color:#26282a;--claude-background:#f0efe9;-
   <canvas id="ghost" hidden></canvas>
   <canvas id="coach" aria-hidden="true"></canvas>
 </main>
+<script>addEventListener('click', e => { const b = e.target; if ((b.id === 'start' || b.id === 'mouse') && !b.onclick) { window.early = b.id; b.textContent = 'One moment'; } });</script>
 <script type="module" src="stage.js"></script>
 <script defer src="track.js"></script>
 <script defer src="art.js"></script>
@@ -191,6 +199,7 @@ claude-share,claude-comment{--claude-color:#26282a;--claude-background:#f0efe9;-
 <script defer src="hands.js"></script>
 <script defer src="icons.js"></script>
 <script defer src="coach.js"></script>
+<script defer src="wait.js"></script>
 <script defer src="film.js"></script>
 <script defer src="app.js"></script>
 <script defer src="camera.js"></script>

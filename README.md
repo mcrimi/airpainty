@@ -9,7 +9,7 @@ A quiet coloring book for kids that works with the hands in the air. Stand in fr
 
 ## Try it
 
-Open **<https://mcrimi.github.io/airpainty/>** in a recent Chrome on a computer with a webcam and press **Start**. Other browsers have not been tested yet. The first start loads about 40 MB for the hand, face and body tracking.
+Open **<https://mcrimi.github.io/airpainty/>** in a recent Chrome on a computer with a webcam and press **Start**. Other browsers have not been tested yet. The first start loads about 30 MB for the hand, face and body tracking; a rainbow shows how far it is.
 
 ## Run it yourself
 
