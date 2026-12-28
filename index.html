@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Air paint</title>
+<meta name="description" content="A quiet webcam coloring book for kids. Step into the picture and paint it, and yourself, with your hands in the air.">
+<meta name="claude:search" content="Quiet webcam coloring book for kids that puts the child in the picture: they are cut out like paper, stand inside pop-up scenes, and paint the scenery and themselves (face, hair, shirt) by pinching in the air. Big paint pots, drawn hands that show each gesture, stickers to add and color, masks and toys. K-pop, anime, fairy tale, animals, sea, garden, space, yummy things, vehicles, patterns, silly things, my name. No sound, calm, colour e-ink look on paper. Records a video. Mouse and touch work too. Also called air painting, face paint, green screen, virtual colouring book, hand-tracking paint app.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bagel+Fat+One&family=Figtree:wght@500;700&display=swap">
+<style>
+:root{color-scheme:light;--ink:#26282a;--paper:#dddcd5;--light:#f0efe9;--mid:#c4c3b9;--faint:#66655e;--red:#b5452f;--c:#e2473b;--sheet:none;--tray:none}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+.aloud{position:absolute;width:1px;height:1px;margin:0;overflow:hidden;clip-path:inset(50%)}
+html,body{height:100%;margin:0}
+body{background:var(--paper) var(--tray);color:var(--ink);font:500 17px/1.4 Figtree,system-ui,sans-serif;overflow:hidden}
+button,select,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:0;touch-action:manipulation}
+:focus-visible{outline:3px solid var(--red);outline-offset:3px}
+h1,h2,.key,#who{font-family:"Bagel Fat One",Figtree,sans-serif;font-weight:400}
+
+/* start screen */
+#poster{height:100%;display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);overflow:auto}
+#pitch{align-self:center;justify-self:center;width:100%;max-width:640px;padding:24px 28px}
+h1{font-size:clamp(54px,7.4vw,104px);line-height:.9;letter-spacing:-.01em;margin:0 0 .3em}
+#cards{list-style:none;margin:0 0 26px;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+#cards li{display:grid;gap:8px;text-align:center;font-weight:700;line-height:1.15;align-content:start}
+#cards canvas{width:100%;aspect-ratio:11/9;background:var(--light) var(--sheet);border:2.5px solid var(--ink);border-radius:16px;display:block}
+#go{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center}
+.big{background:var(--red);color:#fff;font-weight:700;font-size:24px;min-height:76px;padding:0 44px;border-radius:20px;box-shadow:inset 0 0 0 3px var(--ink)}
+.big:hover{background:var(--ink)}
+.plain{background:none;min-height:44px;padding:0;text-decoration:underline;text-underline-offset:4px}
+#pitch p{margin:18px 0 0;font-size:15px;max-width:44ch}
+#show{position:relative;overflow:hidden;border-left:3px solid var(--ink)}
+#show canvas{position:absolute;inset:0;width:100%;height:100%}
+
+/* painting */
+#app{position:relative;height:100%;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none}
+#view,#app #stage{position:absolute;inset:0;width:100%;height:100%;cursor:crosshair}
+#coach{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:9}
+#ghost{position:absolute;left:0;top:0;pointer-events:none;z-index:8;opacity:.8;will-change:transform}
+#ghost.held{opacity:1}
+#cam{position:absolute;width:2px;height:2px;opacity:0;pointer-events:none}
+.chip{position:relative;background:var(--light) var(--sheet);box-shadow:inset 0 0 0 2.5px var(--ink);border-radius:18px;font-weight:700;font-size:17px;line-height:1.05;padding:6px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;text-align:center;transition:transform .25s ease}
+.chip svg{width:var(--i,44px);height:var(--i,44px);flex:none;pointer-events:none;overflow:visible}
+.chip:hover{background-color:var(--mid)}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--light)}
+.chip[aria-pressed=true] svg{--line:var(--light)}
+.chip:disabled{color:var(--faint);box-shadow:inset 0 0 0 2.5px #97968d;cursor:default}
+.chip:disabled svg{opacity:.4}
+.chip.red{background:var(--red);color:#fff}.chip.red:hover{background:var(--ink)}
+.chip.aim{box-shadow:inset 0 0 0 6px var(--ink);transform:scale(1.06);z-index:3}
+.chip[aria-pressed=true].aim{box-shadow:inset 0 0 0 6px var(--mid)}
+#bar,#left,#right{transition:opacity .5s ease}
+.quiet #bar,.quiet #left,.quiet #right{opacity:.22}
+.away #bar,.away #left,.away #right{opacity:.16;pointer-events:none}
+#bar{position:absolute;display:flex;gap:12px;justify-content:center;align-items:flex-start}
+#bar .chip{height:var(--bh);flex:0 1 190px;flex-direction:row;gap:10px;font-size:20px;--i:calc(var(--bh)*.56);padding:0 14px}
+#bar .own{height:48px;flex:0 0 48px;padding:0;border-radius:14px;--i:26px;background:var(--light) var(--sheet)}
+#bar .own:first-of-type{margin-left:auto}
+#bar .own.on{background:var(--red);color:#fff;flex-basis:auto;padding:0 14px;font-size:16px}
+#left{position:absolute;display:grid;gap:12px;grid-auto-rows:var(--th)}
+#left .chip{--i:calc(var(--th)*.5)}
+#left .chip .also{position:absolute;right:9px;top:9px;display:flex;gap:3px}
+#left .chip .also i{width:6px;height:6px;border-radius:50%;background:currentColor}
+#right{position:absolute;display:grid;grid-template-columns:repeat(var(--cols),var(--cell));grid-auto-rows:var(--cell);justify-content:center}
+.pot{padding:0;border-radius:50%;background:none!important;box-shadow:none!important;width:100%;height:100%}
+.pot i{position:absolute;inset:4%;border-radius:50%;border:3px solid var(--ink);background:var(--k);box-shadow:0 0 0 4px var(--light),inset 0 0 0 3px rgba(240,239,233,.45);transition:inset .25s ease}
+.pot[aria-pressed=true] i{inset:3%;border-width:9px;box-shadow:0 0 0 4px var(--light),inset 0 0 0 5px var(--light)}
+.pot.aim{transform:scale(1.1)}
+#count{position:absolute;inset:0;margin:auto;width:max-content;height:max-content;font:400 min(40vh,56vw)/1 "Bagel Fat One",Figtree,sans-serif;color:var(--light);-webkit-text-stroke:min(3vh,16px) var(--ink);paint-order:stroke fill;z-index:7;pointer-events:none}
+#hint{position:absolute;transform:translateX(-50%);width:max-content;background:var(--light) var(--sheet);color:var(--ink);border:3px solid var(--ink);padding:10px 26px;border-radius:20px;font-weight:700;font-size:24px;line-height:1.2;text-align:center;pointer-events:none;z-index:4;animation:come .5s ease}
+@keyframes come{from{opacity:0}}
+#hint i{display:block;height:8px;margin-top:8px;border-radius:4px;background:var(--red);width:0;transition:width .4s ease}
+.card{position:absolute;z-index:5;background:var(--paper) var(--tray);border:3px solid var(--ink);border-radius:26px;padding:16px;animation:come .35s ease}
+#book{display:grid;grid-template-rows:auto auto minmax(0,1fr);gap:14px;overflow:hidden}
+#head{display:flex;gap:10px;align-items:stretch}
+#tabs{flex:1;display:grid;grid-template-columns:repeat(var(--tc,6),minmax(0,1fr));gap:8px}
+#tabs .chip{flex-direction:row;gap:7px;min-height:64px;font-size:17px;line-height:1.1;padding:4px 8px}
+#tabs .chip canvas{width:46px;height:46px;flex:none}
+#head h2{margin:0;font-size:32px;line-height:58px;flex:1;white-space:nowrap}
+#head>.chip{flex:0 0 auto;min-width:62px;padding:0 14px;min-height:54px}
+#shelf{display:grid;grid-template-columns:var(--aw) minmax(0,1fr) var(--aw);gap:10px;min-height:0}
+#shelf .turn{--i:40px;align-self:stretch;padding:0}
+#shelf .turn:disabled{visibility:hidden}
+#grid{display:grid;grid-template-columns:repeat(var(--gc,3),minmax(0,var(--tw)));gap:14px;justify-content:center;align-content:center}
+#grid .chip{padding:8px 8px 9px;gap:7px;width:100%;font-size:17px}
+#grid .chip span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#grid canvas{width:100%;border-radius:10px;background:var(--light);display:block;pointer-events:none}
+#grid .chip[aria-pressed=true]{background:var(--red);color:#fff}
+#grid .in{position:absolute;left:14px;top:14px;width:40px;height:40px;background:var(--light);border-radius:50%;box-shadow:0 0 0 2.5px var(--ink);display:grid;place-items:center;--i:28px;color:var(--ink)}
+#spell{display:grid;gap:8px}
+#who{width:100%;height:58px;font-size:34px;text-align:center;letter-spacing:.03em;border:3px solid var(--ink);border-radius:16px;background:var(--light);padding:0 12px}
+#who::placeholder{color:#85847b}
+#keys{display:grid;grid-template-columns:repeat(var(--kc,15),minmax(0,1fr));gap:6px}
+.key{height:var(--kh,50px);font-size:26px;border-radius:12px;padding:0}
+.key.wide{grid-column:span 2;font:700 16px Figtree,sans-serif}
+#kinds{display:grid;gap:12px}
+#kinds div{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+#kinds .chip{min-height:104px;--i:54px}
+#kinds .size{min-height:78px}
+#kinds .size i{display:block;border-radius:50%;background:currentColor}
+#more{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;overflow:auto}
+#more .chip{min-height:84px;font-size:16px;gap:4px;--i:36px}
+#more .chip small{font-size:14px;font-weight:500}
+#more select,#more .talk{grid-column:1/-1}
+#more select{min-height:46px;border:2.5px solid var(--ink);border-radius:14px;background:var(--light);padding:0 12px}
+#more .talk{display:flex;gap:10px}
+#more .talk:not(:has(claude-share:defined)){display:none}
+claude-share,claude-comment{--claude-color:#26282a;--claude-background:#f0efe9;--claude-radius:14px;--claude-height:44px}
+#how{inset:0;margin:auto;width:min(980px,calc(100vw - 28px));height:max-content;max-height:calc(100% - 24px);overflow:auto;display:grid;gap:16px;z-index:8}
+#how ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px}
+#how li{display:grid;gap:8px;text-align:center;font-weight:700;line-height:1.2;align-content:start}
+#how canvas{width:100%;aspect-ratio:11/9;background:var(--light) var(--sheet);border:2.5px solid var(--ink);border-radius:16px}
+#how .chip{justify-self:center;min-height:64px;padding:0 40px;font-size:20px}
+.row{display:flex;gap:10px;flex-wrap:wrap}
+.row .chip{flex-direction:row;gap:10px;min-height:64px;padding:0 24px;font-size:19px;--i:34px}
+#shot,#take{inset:0;margin:auto;width:min(760px,calc(100vw - 28px));height:max-content;max-height:calc(100% - 24px);overflow:auto;display:grid;gap:14px;z-index:8}
+#shot img,#take video{width:100%;max-height:62dvh;object-fit:contain;border:2.5px solid var(--ink);border-radius:12px;background:var(--light);-webkit-user-select:auto;user-select:auto;-webkit-touch-callout:default}
+#take p{margin:0;font-size:16px}
+#take textarea{width:100%;min-height:52px;border:2.5px solid var(--ink);border-radius:12px;background:var(--light);padding:8px 12px;-webkit-user-select:auto;user-select:auto}
+@media(max-width:820px) and (min-height:481px),(max-width:520px){
+  #poster{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(150px,1fr) auto}
+  #show{order:-1;border-left:0;border-bottom:3px solid var(--ink)}
+  #pitch{padding:16px 18px 20px}h1{font-size:clamp(50px,14vw,84px);margin-bottom:.24em}#cards{gap:8px;margin-bottom:16px;font-size:14px}#pitch p{margin-top:10px;font-size:14px}.big{min-height:64px;font-size:21px}
+}
+@media(max-height:560px){#pitch{padding-block:10px}h1{font-size:44px;margin-bottom:.24em}#cards{margin-bottom:12px;font-size:14px;max-width:420px}.big{min-height:54px;font-size:19px}#pitch p{margin-top:8px}}
+.narrow .chip{font-size:15px;border-radius:14px}
+.narrow #bar{gap:7px}.narrow #bar .chip{flex:1 1 0;gap:6px;padding:0 6px;font-size:15px}.narrow #bar .own{flex:0 0 44px;height:44px}
+.narrow #left{gap:7px}
+.narrow #hint{font-size:18px;padding:8px 16px}
+.narrow .card{padding:10px;border-radius:20px}
+.narrow #book{gap:9px}.narrow #tabs{gap:5px}.narrow #tabs .chip{font-size:min(13px,3.4vw);letter-spacing:-.01em;min-height:46px;padding:2px 1px}.narrow #tabs .chip canvas{display:none}.narrow #head h2{font-size:22px;line-height:46px}.narrow #head>.chip{min-width:46px;min-height:42px;padding:0 8px;--i:30px}
+.narrow #grid{gap:8px}.narrow #grid .chip{padding:5px 5px 7px;font-size:14px}.narrow #grid .in{width:28px;height:28px;--i:20px;left:8px;top:8px}
+.narrow #kinds .chip{min-height:70px;--i:36px}.narrow #kinds .size{min-height:50px}
+.narrow .row .chip{min-height:52px;padding:0 14px;font-size:16px;--i:26px}
+.tight #left .chip span{display:none}
+.tight.tall #bar .chip:not(.own){flex-direction:column;gap:2px;font-size:14px;--i:28px;padding:0 2px;white-space:nowrap}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.chip.aim{transform:none}}
+@media(forced-colors:active){.chip{border:1px solid}.chip[aria-pressed=true]{forced-color-adjust:none;background:Highlight;color:HighlightText}.pot i,#hint i{forced-color-adjust:none}}
+</style>
+</head>
+<body>
+<main id="poster">
+  <div id="pitch">
+    <h1>Air paint</h1>
+    <ul id="cards">
+      <li><canvas data-card="raise"></canvas>Hold up your hand</li>
+      <li><canvas data-card="pinch"></canvas>Pinch to paint</li>
+      <li><canvas data-card="self"></canvas>Paint yourself</li>
+    </ul>
+    <div id="go">
+      <button class="big" id="start">Start</button>
+      <button class="plain" id="mouse">Paint with a mouse or touch</button>
+    </div>
+    <p>Start turns on the camera. The camera picture stays on this device.</p>
+  </div>
+  <div id="show" role="img" aria-label="A picture is being painted by a hand in the air"><canvas id="stage" role="img" aria-label="Picture to color. Drag to paint."></canvas><canvas id="air"></canvas></div>
+</main>
+
+<main id="app" aria-label="Air paint" tabindex="-1" hidden>
+  <h1 class="aloud">Air paint</h1><div id="said" class="aloud" role="status"></div>
+  <video id="cam" playsinline muted></video>
+  <canvas id="view" role="img" aria-label="Coloring page. Drag to paint."></canvas>
+  <div id="left" role="group" aria-label="Tools"></div>
+  <div id="bar" role="toolbar" aria-label="Pictures"></div>
+  <div id="right" role="group" aria-label="Colors"></div>
+  <div id="count" aria-hidden="true" hidden></div>
+  <div id="hint" hidden><span id="hintText"></span><i id="load" hidden></i></div>
+  <section id="kinds" class="card" aria-label="Brushes" hidden></section>
+  <section id="book" class="card" role="dialog" aria-label="Pictures" hidden><div id="head"></div><div id="spellBox"></div><div id="shelf"></div></section>
+  <section id="more" class="card" aria-label="For grown-ups" hidden></section>
+  <section id="how" class="card" role="dialog" aria-label="How it works" hidden></section>
+  <section id="shot" class="card" role="dialog" aria-label="Your picture" hidden><img id="shotImg" alt="Your picture"><div id="shotRow" class="row"></div></section>
+  <section id="take" class="card" role="dialog" aria-label="Your video" hidden><video id="takeVideo" playsinline controls></video><p id="takeSay" role="status"></p><label id="takeNoteBox"><span class="aloud">Note</span><textarea id="takeNote" placeholder="What went wrong, or what to look at (optional)"></textarea></label><div id="takeRow" class="row"></div></section>
+  <canvas id="ghost" hidden></canvas>
+  <canvas id="coach" aria-hidden="true"></canvas>
+</main>
+<script type="module" src="stage.js"></script>
+<script defer src="track.js"></script>
+<script defer src="art.js"></script>
+<script defer src="scenes.js"></script>
+<script defer src="art-music.js"></script>
+<script defer src="art-anime.js"></script>
+<script defer src="art-tale.js"></script>
+<script defer src="art-animals.js"></script>
+<script defer src="art-yum.js"></script>
+<script defer src="paint.js"></script>
+<script defer src="paper.js"></script>
+<script defer src="sheet.js"></script>
+<script defer src="hands.js"></script>
+<script defer src="icons.js"></script>
+<script defer src="coach.js"></script>
+<script defer src="film.js"></script>
+<script defer src="app.js"></script>
+<script defer src="camera.js"></script>
+<script defer src="poster.js"></script>
+</body>
+</html>

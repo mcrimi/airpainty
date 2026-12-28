@@ -1,0 +1,155 @@
+/* The pop-up stage: a painted back, whoever stands before the camera cut out like paper, a painted front, and 3D pieces around and on them.
+   All of it is drawn once as plain colour plus ink, and then shown the way a colour e-ink panel would. Lengths are in cm; the cut-out stands D away. */
+import * as T from './vendor/three.module.min.js';
+import { VIEW, LINE, FINISH, BASE, WHITE, MASKS, TOYS, mask, toy, letter, head, Shower, SHARDS, fontReady } from './models.js';
+const D = 50, AW = 1600, AH = 900, LENS = Math.tan(31.5 * Math.PI / 180), v3 = (x, y, z) => new T.Vector3(x, y, z), lerp = (a, b, k) => a + (b - a) * k, clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const HUES = ['#e2473b', '#f08a2c', '#f5cb3a', '#58b058', '#2fa7a4', '#3f7fd6', '#7a55c7', '#e268a8'];
+const plane = () => { const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute([-.5, 0, 0, .5, 0, 0, .5, 1, 0, -.5, 1, 0], 3)); g.setAttribute('uv', new T.Float32BufferAttribute([0, 1, 1, 1, 1, 0, 0, 0], 2)); g.setIndex([0, 1, 2, 0, 2, 3]); return g; };
+import * as look from './look.js';
+import * as kidLook from './kid.js';
+import { Skin } from './skin.js';
+const { VERT, LAYER, POST } = look, { KID } = kidLook;
+/* From the network's rough mask: how surely it is a person, and a wide soft copy whose slopes make the white border and its rim. calm: the mask has been steadied already */
+const spare = {};
+function blur(a, o, w, h, r) {                                    // mean over a square, edges repeated; runs along rows only, so that it is quick
+  const n = w * h, k = 1 / (2 * r + 1), t = spare.t?.length === n ? spare.t : spare.t = new Float32Array(n), s = spare.s?.length === w ? spare.s : spare.s = new Float32Array(w);
+  for (let y = 0, i = 0; y < h; y++, i += w) { let q = a[i] * (r + 1); for (let x = 1; x <= r; x++) q += a[i + x]; const z = i + w - 1; for (let x = 0; x < w; x++) { t[i + x] = q * k; q += a[x + r + 1 < w ? i + x + r + 1 : z] - a[x > r ? i + x - r : i]; } }
+  for (let x = 0; x < w; x++) s[x] = t[x] * (r + 1); for (let y = 1; y <= r; y++) for (let x = 0, i = y * w; x < w; x++) s[x] += t[i + x];
+  for (let y = 0; y < h; y++) { const i = y * w, u = Math.min(h - 1, y + r + 1) * w, v = Math.max(0, y - r) * w; for (let x = 0; x < w; x++) { o[i + x] = s[x] * k; s[x] += t[u + x] - t[v + x]; } } return o;
+}
+function soften(src, w, h, prev, out, calm) {
+  const n = w * h, fresh = !prev || prev.length !== n, now = fresh ? new Float32Array(n) : prev, r = Math.max(2, Math.round(w / 90)); if (spare.a?.length !== n) { spare.a = new Float32Array(n); spare.b = new Float32Array(n); }
+  if (fresh || calm) for (let i = 0; i < n; i++) now[i] = src[i] / 255; else for (let i = 0; i < n; i++) { const e = src[i] / 255 - now[i]; now[i] += e * (.35 + .6 * Math.abs(e)); }      // small changes are shaking, large ones are her moving
+  const fine = blur(now, spare.a, w, h, 1), wide = spare.b; let sum = 0; for (let i = 0; i < n; i++) { const f = fine[i]; out[i * 2] = f * 255; if (f > .5) { wide[i] = 1; sum++; } else wide[i] = 0; }
+  blur(blur(wide, wide, w, h, r), wide, w, h, r); for (let i = 0; i < n; i++) out[i * 2 + 1] = wide[i] * 255; return [now, sum / n];
+}
+
+class Stage {
+  constructor(cv) {
+    this.cv = cv; this.ok = false; this.w = 1280; this.h = 720; this.dpr = 1; this.rect = [0, 0, 1280, 720]; this.crop = [0, 0, 1, 1]; this.tan = LENS / 1.16; this.time = 0; this.par = [0, 0]; this.fold = { back: 0, front: 0, kid: 0 }; this.flash = 0; this.people = 0; this.toys = []; this.masks = []; this.faces = []; this.kind = 'none'; this.maskPaint = {}; this.on = {}; this.pointers = []; this.hov = [0, 0]; this.showers = {}; this.lively = true;
+    try { this.gl = new T.WebGLRenderer({ canvas: cv, antialias: false, alpha: false, premultipliedAlpha: false, preserveDrawingBuffer: true, powerPreference: 'high-performance' }); } catch (e) { console.warn('no 3D here', e); return; }
+    const R = this.gl; R.outputColorSpace = T.LinearSRGBColorSpace; R.setPixelRatio(1); R.setClearColor(0xffffff, 0); R.autoClear = true; this.ok = true; R.debug.onShaderError = (g, p, v, f) => console.error('shader', g.getShaderInfoLog(v), g.getShaderInfoLog(f));
+    this.rt = new T.WebGLRenderTarget(4, 4, { samples: 4, generateMipmaps: false }); this.old = new T.WebGLRenderTarget(4, 4, { samples: 4, generateMipmaps: false }); /* old: the picture before the last change of page */ this.camera = new T.PerspectiveCamera(50, 1, 1, 400); this.scene = new T.Scene();
+    const tex = (f = T.LinearFilter) => { const t = new T.Texture(); t.flipY = false; t.generateMipmaps = false; t.minFilter = t.magFilter = f; t.colorSpace = T.NoColorSpace; return t; };
+    this.tex = { ink: tex(), art: tex(), cam: tex() }; this.tex.ink.premultiplyAlpha = this.tex.art.premultiplyAlpha = true; this.tex.map = new T.DataTexture(new Uint8Array(2), 1, 1, T.RGFormat); this.tex.seg = new T.DataTexture(new Uint8Array(2), 1, 1, T.RGFormat); this.tex.map.needsUpdate = this.tex.seg.needsUpdate = true;
+    const s = this.share = { uSize: { value: new T.Vector2() }, uCrop: { value: new T.Vector4(0, 0, 1, 1) }, uDpr: { value: 1 }, uInk: { value: this.tex.ink }, uArt: { value: this.tex.art }, uMap: { value: this.tex.map }, uSeg: { value: this.tex.seg }, uHov: { value: new T.Vector2() }, uKid: { value: 0 } };
+    const extra = look.uniforms(T); const layer = half => new T.Mesh(plane(), new T.ShaderMaterial({ vertexShader: VERT, fragmentShader: LAYER, blending: T.NoBlending, side: T.DoubleSide, uniforms: { ...s, ...extra.layer, uHalf: { value: half }, uFold: { value: 0 } } }));
+    this.skin = new Skin(this); this.back = layer(0); this.front = layer(.5); this.kid = new T.Mesh(plane(), new T.ShaderMaterial({ vertexShader: VERT, fragmentShader: KID, blending: T.NoBlending, side: T.DoubleSide, uniforms: { ...s, ...kidLook.uniforms(T), ...this.skin.uniforms(), uCam: { value: this.tex.cam }, uFront: { value: new T.Vector4() }, uGain: { value: 1 }, uDraw: { value: 0 }, uNear: { value: 1 }, uStep: { value: new T.Vector2(.002, .003) }, uPen: { value: [v3(0, 0, 0), v3(0, 0, 0)] } } })); this.kid.visible = false;
+    for (const m of [this.back, this.front, this.kid]) { m.frustumCulled = false; m.renderOrder = -2; this.scene.add(m); } this.pit = new T.Group(); this.scene.add(this.pit);
+    this.post = new T.Mesh(new T.PlaneGeometry(2, 2), new T.RawShaderMaterial({ glslVersion: T.GLSL3, vertexShader: 'in vec3 position;void main(){gl_Position=vec4(position,1.);}', fragmentShader: POST, depthTest: false, uniforms: { ...extra.post, uRt: { value: this.rt.texture }, uOld: { value: this.old.texture }, uSize: s.uSize, uCell: { value: 2 }, uFlash: { value: 0 }, uRim: { value: 0 }, uRect: { value: new T.Vector4() } } })); this.post.frustumCulled = false; this.flat = new T.Scene(); this.flat.add(this.post);
+    this.ray = new T.Raycaster(); this.ball = new T.SphereGeometry(1, 20, 14); this.shade = new T.ShaderMaterial({ colorWrite: false, vertexShader: VERT, fragmentShader: 'void main(){gl_FragColor=vec4(0.);}' });
+  }
+  /* o: w, h of the window, dpr, rect of the stage in it, crop: where the camera picture lies, all in css pixels */
+  size(o) { Object.assign(this, o); if (!this.ok) return; const W = Math.round(this.w * this.dpr), H = Math.round(this.h * this.dpr); if (this.cv.width !== W || this.cv.height !== H || this.rt.width !== W) { this.gl.setSize(W, H, false); this.rt.setSize(W, H); this.old.setSize(W, H); } this.tan = this.crop && this.crop[2] > 1 ? LENS * this.h / this.crop[3] : LENS / 1.16; this.camera.fov = Math.atan(this.tan) * 360 / Math.PI; this.camera.aspect = this.w / this.h; this.camera.updateProjectionMatrix(); this.share.uSize.value.set(W, H); this.share.uDpr.value = this.dpr; VIEW.value.set(W, H); LINE.value = clamp(this.h / 330, 1.5, 3.2) * this.dpr; if (this.crop) this.share.uCrop.value.set(...this.crop); }
+  put(name, from) { const t = this.tex[name], k = from.width + 'x' + from.height; if (t.dim && t.dim !== k) t.dispose(); t.dim = k; t.image = from; t.needsUpdate = true; }
+  /* A new picture: its fields (numbers), and where the front layer has something. */
+  page(ids, data) {
+    const w = AW, h = AH * 2, d = new Uint8Array(w * h * 2); for (let i = 0; i < w * h; i++) { d[i * 2] = ids[i] & 255; d[i * 2 + 1] = ids[i] >> 8; } this.tex.map.dispose(); this.tex.map.image = { data: d, width: w, height: h }; this.tex.map.unpackAlignment = 1; this.tex.map.needsUpdate = true;
+    this.there = new Uint8Array(400 * 225); for (let y = 0; y < 225; y++) for (let x = 0; x < 400; x++) this.there[y * 400 + x] = data[((AH + y * 4 + 2) * w + x * 4 + 2) * 4 + 3] > 128 ? 1 : 0;
+  }
+  /* Keep the present picture as the old one, for a soft change to the next. */
+  freeze() { if (!this.ok) return; [this.rt, this.old] = [this.old, this.rt]; this.post.material.uniforms.uOld.value = this.old.texture; }
+  open(calm) { if (calm) { this.fold = { back: 0, front: 0, kid: this.fold.kid }; return; } this.fold.back = 1; this.fold.front = 1.35; this.born = this.time; }
+  /* ---- places ---- */
+  layer(i) { const [x, y, w, h] = this.rect, s = Math.max(w / AW, h / AH) * 1.07, W = AW * s, H = AH * s, k = i ? 1 : -.7, bob = i && this.lively && !this.busy ? Math.sin(this.time * .8) * h * .003 : 0; if (i) this.bob = lerp(this.bob || 0, bob, .1); return [x + (w - W) / 2 + this.par[0] * k * w * .03, y + (h - H) * (this.low ? .2 : .62) + this.par[1] * k * h * .012 + (i ? this.bob : 0), W, H]; }
+  pick(x, y, only) { for (const i of only === undefined ? [1, 0] : [only]) { const r = this.layer(i), u = (x - r[0]) / r[2], v = (y - r[1]) / r[3]; if (only !== undefined || !i || u >= 0 && v >= 0 && u < 1 && v < 1 && this.there?.[(v * 225 | 0) * 400 + (u * 400 | 0)]) return { layer: i, x: u * AW, y: clamp(v * AH, only === undefined ? 0 : 2, AH - 1) + i * AH }; } }
+  world(x, y, z) { const k = z * this.tan / (this.h / 2); return v3((x - this.w / 2) * k, (this.h / 2 - y) * k, -z); }
+  screen(p) { const k = this.h / 2 / (-p.z * this.tan); return [this.w / 2 + p.x * k, this.h / 2 - p.y * k, k]; }
+  lay(mesh, r, z, fold) { const k = z * this.tan / (this.h / 2); mesh.position.set((r[0] + r[2] / 2 - this.w / 2) * k, (this.h / 2 - r[1] - r[3]) * k, -z); mesh.scale.set(r[2] * k, r[3] * k, 1); mesh.rotation.x = -Math.min(1, fold) * Math.PI / 2; }
+  personAt(x, y) { if (!this.kid.visible || !this.seg) return false; const u = 1 - (x - this.crop[0]) / this.crop[2], v = (y - this.crop[1]) / this.crop[3], { w, h, d } = this.seg; return u > 0 && v > 0 && u < 1 && v < 1 && d[((v * h | 0) * w + (u * w | 0)) * 2] > 128; }
+  /* ---- who is there ---- */
+  /* extra: what else the mirror sent with this picture: { t, kinds, body, tiny }, all of it for painting on her; each may be missing */
+  see(img, m, w, h, faces, extra = {}) {
+    if (this.bmp && this.bmp !== img) this.bmp.close?.(); this.bmp = img; this.put('cam', img); const out = new Uint8Array(w * h * 2), [now, part] = soften(m, w, h, this.soft, out, extra.kinds && extra.kinds.t === extra.t); this.soft = now; this.seg = { w, h, d: out }; const t = this.tex.seg; if (t.image.width !== w || t.image.height !== h) { t.dispose(); t.minFilter = t.magFilter = T.LinearFilter; } t.image = { data: out, width: w, height: h }; t.needsUpdate = true;
+    this.people = part; const here = part > .012; if (here && !this.kid.visible) { this.kid.visible = true; this.fold.kid = 1; } if (!here) this.kid.visible = false; this.doll = false; this.kid.material.uniforms.uStep.value.set(1.5 / 640, 1.5 / 360);
+    if (extra.tiny || !this.tinyOnce && (!this.metered || this.time - this.metered > .7)) {
+      this.metered = this.time || .01; let q = extra.tiny; if (q) this.tinyOnce = true; else { const c = this.meter ||= Object.assign(document.createElement('canvas'), { width: 32, height: 18 }), g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0, 32, 18); q = { w: 32, h: 18, d: g.getImageData(0, 0, 32, 18).data }; }
+      const p = q.d, all = []; let s = 0; for (let y = 0; y < q.h; y++) for (let x = 0; x < q.w; x++) if (out[((y + .5) / q.h * h | 0) * w * 2 + ((x + .5) / q.w * w | 0) * 2] > 128) { const i = (y * q.w + x) * 4, l = (p[i] * .3 + p[i + 1] * .59 + p[i + 2] * .11) / 255; s += l; all.push(l); }
+      if (all.length > 3) { all.sort((a, b) => a - b); this.gain = clamp(Math.min(.56 / (s / all.length + .05), .8 / (all[Math.floor(all.length * .85)] + .02)), .8, 1.9); }
+    }
+    const seen = faces.map(f => { const m = [...f.m]; for (const i of [1, 2, 4, 8, 12]) m[i] = -m[i]; const k = D / Math.max(8, -m[14]); for (let i = 0; i < 15; i++) if (i % 4 < 3) m[i] *= k; return { ...f, m, x: m[12], y: m[13], near: k }; }).sort((a, b) => b.near - a.near), used = new Set(); this.skin.see(seen, extra);
+    for (const f of this.faces) { const n = seen.filter(s => !used.has(s)).sort((a, b) => Math.hypot(a.x - f.x, a.y - f.y) - Math.hypot(b.x - f.x, b.y - f.y))[0]; if (n && Math.hypot(n.x - f.x, n.y - f.y) < 14) { used.add(n); const j = Math.hypot(n.x - f.x, n.y - f.y) > 1.2 ? .9 : .6; f.m = f.m.map((v, i) => lerp(v, n.m[i], j)); f.x = n.x; f.y = n.y; f.near = n.near; for (const k of ['open', 'blink', 'smile', 'brow']) f[k] = lerp(f[k] || 0, n[k] || 0, .6); f.t = this.time; } }
+    for (const s of seen) if (!used.has(s)) this.faces.push({ ...s, t: this.time, open: s.open || 0, blink: s.blink || 0, smile: s.smile || 0, brow: s.brow || 0 }); this.faces = this.faces.filter(f => this.time - f.t < .45).slice(0, 2);
+  }
+  /* No camera: a paper doll stands in; o: x, y of the middle of its head in the picture and the width of the head there. */
+  stand(o) { this.doll = o; this.kid.visible = false; this.seg = null; this.soft = null; this.faces = []; this.gain = 1; }
+  dollFace() { const o = this.doll, r = this.layer(1), z = D, x = r[0] + o.x / AW * r[2], y = r[1] + o.y / AH * r[3], p = this.world(x, y, z - 2), k = o.w / AW * r[2] * z * this.tan / (this.h / 2) / 15.2, t = this.time, e = new T.Euler(Math.sin(t * .9) * .05, Math.sin(t * .7) * .16, Math.sin(t * 1.1) * .05), m = new T.Matrix4().compose(p, new T.Quaternion().setFromEuler(e), v3(k, k, k)), c = t % 5; return { m: m.elements.slice(), x: p.x, y: p.y, near: k, open: c > 3.2 && c < 4.5 ? .75 : 0, blink: t % 3.1 < .16 ? 1 : 0, smile: .4, brow: c < .5 ? .7 : 0, t }; }
+  /* ---- masks ---- */
+  wear(kind, paint) { if (kind === this.kind && paint === this.maskPaint) return; this.kind = kind; this.maskPaint = paint || {}; for (const m of this.masks) { m.free(); m.lid?.removeFromParent(); } this.masks = []; }
+  dress(s) {
+    const F = this.doll ? [this.dollFace()] : this.faces; if (this.doll) this.faces = F; const want = this.kind === 'none' ? 0 : F.length;
+    while (this.masks.length < want) { const m = mask(this.kind, this.maskPaint); m.g.matrixAutoUpdate = false; m.lid = new T.Mesh(this.ball, this.shade); m.lid.matrixAutoUpdate = false; m.lid.renderOrder = -1; this.pit.add(m.g, m.lid); m.age = 0; this.masks.push(m); }
+    this.masks.forEach((m, i) => {
+      const f = F[i]; m.g.visible = m.lid.visible = !!f && !(this.fold.front > .3 && this.doll); if (!f) return; m.age += s; const pop = this.lively ? Math.min(1, m.age / .5) : 1, z = pop < 1 ? 1 + Math.sin(pop * Math.PI * 2.2) * .28 * (1 - pop) - Math.pow(1 - pop, 3) : 1;
+      m.g.matrix.fromArray(f.m).scale(v3(z, z, z)); m.g.updateMatrixWorld(true); m.lid.matrix.fromArray(f.m).multiply(new T.Matrix4().compose(v3(0, 1.2, -2.6), new T.Quaternion(), v3(6.9, 9.3, 7.2))); m.move(f, this.time); m.tick(s);
+      const fx = MASKS.find(q => q.id === m.id).fx, open = f.open > (f.was ? .2 : .32); if (open && !f.was) this.on.mouth?.(m.id, fx, i); f.was = open; if (this.masks[i]) { m.due = open ? (m.due || 0) - s : 0; while (open && m.due <= 0) { m.due += fx === 'fire' || fx === 'rainbow' ? .04 : .16; this.puff(fx, f, i); } }
+    });
+  }
+  puff(fx, f, n) {
+    const M = new T.Matrix4().fromArray(f.m), p = v3(0, -4.6, 9.5).applyMatrix4(M), k = M.getMaxScaleOnAxis(), dir = v3(0, -4.6, 30).applyMatrix4(M).sub(p).normalize(), r = () => Math.random() - .5, i = (this.n = (this.n || 0) + 1);
+    const col = { fire: ['#e2473b', '#f08a2c', '#f5cb3a'], spark: ['#f5cb3a', '#8ec9ea', '#ffffff'], bolt: ['#8ec9ea', '#c4c3b9', '#f5cb3a'], rainbow: HUES, note: HUES, slime: ['#a9d66a', '#3f9e58'], bubble: ['#8ec9ea', '#ffffff', '#b79be6'], heart: ['#e2473b', '#e268a8', '#f4a6bd'] }[fx], side = Math.sign(dir.x + r() * .5) || 1;
+    const o = { p, c: col[i % col.length], v: v3(dir.x * 20 + side * 9 + r() * 12, dir.y * 18 - 5 + r() * 12, dir.z * 10 + r() * 4).multiplyScalar(k), size: 1.3 * k, life: 1.3 }; if (fx === 'fire') Object.assign(o, { size: 1.5 * k, swell: 1.3, life: .8, fall: -26, v: v3(dir.x * 40 + side * 15 + r() * 9, dir.y * 30 + r() * 9, 6).multiplyScalar(k) }); if (fx === 'rainbow') { const j = i % 7; Object.assign(o, { c: HUES[j], size: .95 * k, life: 1.5, fall: 16, drag: .3, spin: 0 }); o.p.add(v3(0, (3 - j) * .8 * k, 0)); o.v = v3(side0(this, n, dir) * 27, 13 + (3 - j) * .9, 5).multiplyScalar(k); } if (fx === 'bubble') Object.assign(o, { fall: -14, life: 2.2, drag: 1.4, size: (.6 + Math.random() * 1.5) * k }); if (fx === 'bolt' || fx === 'slime') o.fall = 38; if (fx === 'heart' || fx === 'note') Object.assign(o, { fall: -8, life: 1.9, size: 1.7 * k });
+    this.shower(fx).add(o);
+  }
+  shower(k) { if (!SHARDS[k]) k = 'star'; const s = this.showers[k] ||= new Shower(k, k === 'fire' || k === 'rainbow' ? 90 : 60); if (!s.a.parent) this.pit.add(s.b, s.a); return s; }
+  party() { for (let i = 0; i < 26; i++) { const l = i % 2 ? 1 : -1, x = l * D * this.tan * this.w / this.h * .92; this.shower(['star', 'heart', 'spark'][i % 3]).add({ p: v3(x, -D * this.tan * .9, -D + 8), v: v3(-l * (6 + Math.random() * 18), 26 + Math.random() * 18, (Math.random() - .5) * 6), fall: 14, life: 3 + Math.random(), size: 1 + Math.random(), c: HUES[i % 8] }); } }
+  /* ---- toys ---- */
+  addToy(id, paint, o = {}) { const m = id === 'letter' ? letter(o.l, paint) : toy(id, paint), n = this.toys.filter(q => q.id !== 'letter').length, q = { id, m, r: id === 'letter' ? 3.3 : 3.9, a: n * 2.399 + .6, n: [0, 1, 2, 3, 4, 5].find(k => !this.toys.some(q => q.n === k && q.id !== 'letter')) ?? n, state: 'orbit', p: v3((n % 2 ? 1 : -1) * 70, 10, -D), v: v3(0, 0, 0), spin: 0, t: 0, ...o }; if (o.at) { q.state = 'placed'; q.p.copy(this.world(...o.at)); } this.pit.add(m.g); this.toys.push(q); return q; }
+  dropToy(q) { q.m.free(); this.toys = this.toys.filter(t => t !== q); }
+  name(text, paint) {                                             // the name in 3D letters, in an arc above the head
+    for (const q of this.toys.filter(q => q.id === 'letter')) this.dropToy(q); const list = [...text.toUpperCase()].filter(l => l.trim()).slice(0, 14); let at = 0; const made = list.map((l, i) => { const q = this.addToy('letter', paint[i] ||= {}, { l, i }); q.at0 = at + q.m.w / 2; at += q.m.w + .16; return q; }); for (const q of made) { q.arc = q.at0 - at / 2; q.len = at; }
+  }
+  wants(q, s) {
+    const f = this.faces[0], half = D * this.tan, wide = half * Math.min(this.rect[2] / this.rect[3], this.w / this.h) * Math.min(1, this.rect[3] / this.h);
+    if (q.id === 'letter') { const z = D * .66, W = wide * .66, k = Math.min(3.1, W * 1.3 / q.len), low = this.world(this.w / 2, this.rect[1] + this.rect[3] - (this.foot || 0), z).y + k * .72; q.r = k; return v3(q.arc * k, low + Math.pow(q.arc * k / W, 2) * 3 + Math.sin(this.time * 2 + q.i * .7) * .35, -z); }
+    /* Each toy has a place of its own beside whoever stands there, never before the face, and only breathes a little. */
+    const n = q.n, side = n % 2 ? -1 : 1, R = Math.min(wide * .66, 23) * (n > 3 ? .8 : 1), cx = clamp(f?.x || 0, -wide * .22, wide * .22), cy = clamp(f?.y || 0, -8, 8);
+    return v3(clamp(cx + side * R, -wide * .8, wide * .8), cy + [7, 3, -7, -10, 14, 13][n % 6] + Math.sin(this.time * .7 + q.a) * .55, -D * .94);
+  }
+  move(s) {
+    const lim = z => [z * this.tan * this.w / this.h, z * this.tan];
+    for (const q of this.toys) {
+      q.t += s; const held = q.state === 'held';
+      if (held) { const p = this.world(q.hx, q.hy, 36); q.v.lerp(p.clone().sub(q.p).divideScalar(Math.max(.012, s)), .35); q.p.lerp(p, 1 - Math.exp(-s * 26)); }
+      else if (q.state === 'fly') { q.v.multiplyScalar(Math.exp(-s * .7)); q.p.addScaledVector(q.v, s); const [X, Y] = lim(-q.p.z); if (Math.abs(q.p.x) > X - q.r * .8) { q.p.x = Math.sign(q.p.x) * (X - q.r * .8); q.v.x *= -.8; } if (Math.abs(q.p.y) > Y - q.r * .8) { q.p.y = Math.sign(q.p.y) * (Y - q.r * .8); q.v.y *= -.8; } if (q.t > 2.4) { q.state = 'orbit'; q.t = 0; } }
+      else if (q.state === 'placed') { q.home ||= q.p.clone(); q.p.y = q.home.y + Math.sin(this.time * 1.4 + q.a) * .5; }
+      else { const w = this.wants(q, s); q.p.lerp(w, 1 - Math.exp(-s * (q.id === 'letter' ? 3 : 1.4))); }
+      if (!held && q.id !== 'letter') for (const p of this.pointers) if (!p.down && !(p.hand?.gap < .5) && Math.hypot(p.vx, p.vy) > 1300 && !(q.hit > this.time)) { const [x, y, k] = this.screen(q.p); if (Math.hypot(p.x - x, p.y - y) < q.r * k + 26) { q.hit = this.time + .5; q.state = 'fly'; q.home = null; q.t = 0; q.v.set(clamp(p.vx / k, -60, 60) * .4, clamp(-p.vy / k, -60, 60) * .4, 0); q.spin = Math.sign(p.vx || 1) * 5; this.on.bonk?.(q); } }
+      q.spin *= Math.exp(-s * 1.5); q.turn = (q.turn || 0) + q.spin * s; if (Math.abs(q.spin) < .6) q.turn = lerp(q.turn, Math.round(q.turn / (Math.PI * 2)) * Math.PI * 2, .06);
+      const g = q.m.g, a = Math.min(1, (q.age = (q.age || 0) + s) / .45), z = q.r * (q.id === 'letter' ? 1 : clamp(D * this.tan * Math.min(this.w, this.rect[2]) / this.h / 21, .62, 1)) * (a < 1 ? a * (1 + Math.sin(a * Math.PI) * .5) : 1) * (held ? 1.12 : 1), l = q.id === 'letter'; g.position.copy(q.p); g.scale.setScalar(z); g.rotation.set(Math.sin(this.time * .8 + q.a) * .12, q.turn + Math.sin(this.time * (l ? 1.1 : .75) + (l ? q.i * .5 : q.a)) * (l ? .3 : .55), clamp(-q.v.x * .012, -.5, .5) * (held || q.state === 'fly' ? 1 : 0) + (l ? q.arc * .03 : 0)); g.visible = this.fold.front < .5; g.updateMatrixWorld(true); q.m.move(this.time); q.m.tick(s);
+    }
+  }
+  /* The piece under a finger: {model, key, at, toy?} */
+  hit(x, y) {
+    if (!this.ok) return null; this.ray.setFromCamera(new T.Vector2(x / this.w * 2 - 1, 1 - y / this.h * 2), this.camera); const near = this.toys.filter(q => { const [a, b, k] = this.screen(q.p); return Math.hypot(a - x, b - y) < q.r * k * 1.7; });
+    const list = [...near.flatMap(q => q.m.g.visible ? q.m.meshes : []), ...this.masks.flatMap(m => m.g.visible ? m.meshes : [])]; if (!list.length) return null;
+    const hits = this.ray.intersectObjects(list, false).filter(h => { for (let o = h.object; o; o = o.parent) if (!o.visible) return false; return true; }); let h = hits[0], q = h && near.find(q => q.m === h.object.userData.model); if (!h) return null; if (q && (q.p.z < -D * 1.06 && this.personAt(x, y) || q.p.z < -D * (this.doll ? 1.06 : .8) && this.pick(x, y)?.layer === 1)) return null;          // it is hidden there
+    let { key, model, rest } = h.object.userData; if (key[0] === '_') { const n = hits.find(k => k.object.userData.model === model && k.object.userData.key[0] !== '_'); if (n) { h = n; key = n.object.userData.key; rest = n.object.userData.rest; } else key = null; } return { model, key, toy: q || null, at: h.object.worldToLocal(h.point.clone()).applyMatrix4(rest) };
+  }
+  /* ---- one picture ---- */
+  draw(s, cell = 2) {
+    if (!this.ok) return; s = Math.min(.08, s); this.time += s; const f = this.faces[0], half = D * this.tan; this.par[0] = lerp(this.par[0], f && !this.doll ? clamp(f.x / (half * 1.4), -1, 1) : Math.sin(this.time * .35) * (this.doll && this.lively ? .4 : 0), 1 - Math.exp(-s * 3)); this.par[1] = lerp(this.par[1], f && !this.doll ? clamp(-f.y / half, -1, 1) : 0, 1 - Math.exp(-s * 3));
+    for (const k in this.fold) if (this.fold[k] > 0) this.fold[k] = Math.max(0, this.fold[k] - s / 1.1); const up = t => { const k = 1 - clamp(t, 0, 1); return k >= 1 ? 0 : 1 - (1 - Math.pow(1 - k, 3) ); };
+    const b = up(this.fold.back), fr = up(this.fold.front), r1 = this.layer(1); this.lay(this.back, this.layer(0), D * 1.75, b); this.back.material.uniforms.uFold.value = clamp(b, 0, 1); this.lay(this.front, r1, this.doll ? D : D * .75, fr); this.front.material.uniforms.uFold.value = clamp(fr, 0, 1); this.lay(this.kid, this.crop, D * 1.06, up(this.fold.kid));
+    const K = this.kid.material.uniforms; K.uFront.value.set(...r1); K.uGain.value = lerp(K.uGain.value, this.gain || 1, .06); K.uDraw.value = this.sketch ? 1 : 0; K.uNear.value = lerp(K.uNear.value, clamp(this.faces[0]?.near || 1, .8, 1.7), .05); K.uPen.value.forEach((q, i) => { const p = this.pointers[i]; if (p) { q.x = p.x; q.y = p.y; } q.z = lerp(q.z, p?.behind ? this.h * .085 : 0, 1 - Math.exp(-s * 14)); if (q.z < 1) q.z = 0; }); this.share.uKid.value = this.kid.visible && !this.fold.kid ? 1 : 0; this.share.uHov.value.set(this.hov[0] || 0, this.hov[1] || 0);
+    this.skin.tick(s); this.dress(s); this.move(s); for (const k in this.showers) this.showers[k].tick(s); this.show(cell);
+  }
+  show(cell = 2) { const R = this.gl, u = this.post.material.uniforms; u.uRt.value = this.rt.texture; u.uCell.value = Math.max(1, Math.round(cell * this.dpr)); u.uFlash.value = this.flash; const k = this.rect[2] >= this.w && this.rect[3] >= this.h; u.uRect.value.set(...this.rect.map((v, i) => k ? [-9, -9, 1e5, 1e5][i] : v * this.dpr)); u.uRim.value = k ? 0 : 3 * this.dpr; look.tick(u, { time: this.time, dpr: this.dpr, cell, w: this.w, h: this.h }); R.setRenderTarget(this.rt); R.render(this.scene, this.camera); R.setRenderTarget(null); R.render(this.flat, this.camera); }
+  /* A small picture of a mask or a toy, for the shelf. */
+  thumb(kind, id, paint, cv, n = 220) {
+    if (!this.ok) return; const S = new T.Scene(), cam = new T.PerspectiveCamera(28, 1, 1, 400), rt = this.small ||= new T.WebGLRenderTarget(n * 2, n * 2, { samples: 4 }), to = this.small2 ||= new T.WebGLRenderTarget(n * 2, n * 2), view = VIEW.value.clone(), line = LINE.value, gone = []; VIEW.value.set(n * 2, n * 2); LINE.value = 3.4;
+    if (kind === 'mask') { const h = head(); gone.push(h); S.add(h.g); if (id !== 'none') { const m = mask(id, paint || {}); m.move({ open: .22, blink: 0, smile: .5, brow: 0 }, 0); gone.push(m); S.add(m.g); } S.rotation.set(.05, -.36, 0); cam.position.set(0, 7.2, 84); } else { const m = id === 'letter' ? letter(paint.l, paint.p) : toy(id, paint || {}); gone.push(m); S.add(m.g); S.rotation.set(.12, -.4, 0); cam.position.set(0, .05, id === 'letter' ? 3.2 : 5.4); cam.near = .1; }
+    cam.updateProjectionMatrix(); const R = this.gl, u = this.post.material.uniforms, keep = [u.uRt.value, u.uSize.value.clone(), u.uCell.value, u.uFlash.value, u.uRect.value.clone(), u.uRim.value]; R.setRenderTarget(rt); R.render(S, cam); u.uRt.value = rt.texture; u.uSize.value.set(n * 2, n * 2); u.uCell.value = 3; u.uFlash.value = 0; u.uRect.value.set(-9, -9, 1e5, 1e5); u.uRim.value = 0; R.setRenderTarget(to); R.render(this.flat, cam);
+    const px = new Uint8Array(n * n * 16); R.readRenderTargetPixels(to, 0, 0, n * 2, n * 2, px); R.setRenderTarget(null); [u.uRt.value, , u.uCell.value, u.uFlash.value, , u.uRim.value] = keep; u.uSize.value.copy(keep[1]); u.uRect.value.copy(keep[4]); VIEW.value.copy(view); LINE.value = line; gone.forEach(m => m.free());
+    cv.width = cv.height = n * 2; const c = cv.getContext('2d'), d = c.createImageData(n * 2, n * 2), row = n * 8; for (let y = 0; y < n * 2; y++) d.data.set(px.subarray((n * 2 - 1 - y) * row, (n * 2 - y) * row), y * row); for (let i = 3; i < d.data.length; i += 4) d.data[i] = 255; c.putImageData(d, 0, 0);
+  }
+  /* The picture as it stands, w pixels wide, without anything else of the window. */
+  photo(w) {
+    const { dpr, rect } = this, k = Math.min(3, w / rect[2]), cv = document.createElement('canvas'); this.size({ dpr: k }); const f = this.flash; this.flash = 0; this.show(2); this.flash = f;
+    cv.width = Math.round(rect[2] * k); cv.height = Math.round(rect[3] * k); cv.getContext('2d').drawImage(this.cv, -rect[0] * k, -rect[1] * k); this.size({ dpr }); this.show(2); return cv;
+  }
+  models(paint) { return [...this.masks, ...this.toys.map(q => q.m)].filter(m => m.paint === paint); }
+  end() { if (!this.ok) return; this.ok = false; this.gl.dispose(); this.gl.forceContextLoss(); }
+}
+const side0 = (s, n, dir) => { const q = s.masks[n]; if (q.side === undefined || s.time - (q.sideT || 0) > .6) q.side = dir.x < -.05 ? -1 : dir.x > .05 ? 1 : Math.random() < .5 ? -1 : 1; q.sideT = s.time; return q.side; };
+window.AirStage = { Stage, MASKS, TOYS, FINISH, BASE, WHITE, AW, AH, fontReady };
