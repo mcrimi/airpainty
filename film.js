@@ -16,10 +16,10 @@
   }
 
   /* The buttons and cards, drawn the way the browser shows them: boxes, borders, drawings, pictures and words. A page can not film itself, so this looks up where everything is and paints it again. */
-  const icons = new Map();
+  const icons = new Map(), last = new WeakMap();      // last: the drawing a button had before; it stays until the new one is ready
   function icon(el, st) {
     const v = n => st.getPropertyValue(n).trim(); let s = el.outerHTML.replace(/currentColor/g, st.color); s = s.replace(/var\((--[\w-]+)(?:,([^)]*))?\)/g, (_, n, d) => v(n) || d || '#000'); if (!/xmlns=/.test(s)) s = s.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96"');
-    let i = icons.get(s); if (!i) { i = new Image(); i.src = 'data:image/svg+xml,' + encodeURIComponent(s); if (icons.size > 200) icons.clear(); icons.set(s, i); } return i.complete && i.naturalWidth ? i : null;
+    let i = icons.get(s); if (!i) { i = new Image(); i.src = 'data:image/svg+xml,' + encodeURIComponent(s); if (icons.size > 200) icons.clear(); icons.set(s, i); } if (i.complete && i.naturalWidth) { last.set(el, i); return i; } return last.get(el) || null;
   }
   const solid = c => c && c !== 'transparent' && !/, 0\)$/.test(c);
   function draw(c, el, X, Y, k, a) {

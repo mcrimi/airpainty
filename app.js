@@ -194,7 +194,17 @@ function tiles(n) {
   const jobs = []; for (const m of items.slice(leaf * per, leaf * per + per)) {
     const cv = document.createElement('canvas'), b = chip({ text: m.name, go: () => take(m.id) }); cv.width = kind === 'pages' ? 4 : 3; cv.height = 3; b.prepend(cv); b.dataset.piece = m.id; if (m.scene && !deep) { const t = document.createElement('i'); t.className = 'in'; t.innerHTML = svg('child'); t.setAttribute('role', 'img'); t.setAttribute('aria-label', 'You stand in this one'); b.append(t); } press(b, chosen(m.id)); grid.append(b); jobs.push([cv, m.id]);
   }
-  s.replaceChildren(prev, grid, next); const mine = s.key, run = async () => { const j = jobs.shift(); if (!j || s.key !== mine || $('book').hidden) return; const [cv, id] = j; if (kind === 'pages') await thumb(cv, id); else if (kind === 'sticker') { cv.width = cv.height = 260; stickerOn(cv, id); } else stage.thumb(kind, id, id === 'none' ? {} : bag(kind, id), cv, 150); setTimeout(run); }; setTimeout(run);      // one at a time, so that the picture keeps moving
+  s.replaceChildren(prev, grid, next); const mine = s.key, run = async () => { const from = now(); do { const j = jobs.shift(); if (!j || s.key !== mine || $('book').hidden) return; const [cv, id] = j; if (kind === 'pages') await thumb(cv, id); else small(cv, kind, id); cv.classList.add('made'); } while (now() - from < 12); setTimeout(run); }; run();      // a few at a time, so that the picture keeps moving
+}
+/* Small pictures of stickers, masks and toys are kept, and those on the first leaf of the wardrobe are made while nothing else happens: opening it shows them all at once. */
+const kept = new Map();
+function small(cv, kind, id) {
+  const at = kind + id, sign = kind === 'sticker' ? '' : JSON.stringify(id === 'none' ? 0 : bag(kind, id)), k = kept.get(at); let from = k?.sign === sign && k.cv;
+  if (!from) { from = document.createElement('canvas'); if (kind === 'sticker') { from.width = from.height = 260; stickerOn(from, id); } else { stage.thumb(kind, id, id === 'none' ? {} : bag(kind, id), from, 150); if (from.width < 10) return; } if (kept.size > 80) kept.delete(kept.keys().next().value); } else kept.delete(at); kept.set(at, { sign, cv: from });
+  if (cv) { cv.width = from.width; cv.height = from.height; cv.getContext('2d').drawImage(from, 0, 0); }
+}
+function ahead() {      // one now and then, never while somebody paints
+  const l = ['none', ...MASKS.slice(0, 9).map(m => m.id)]; const go = () => { if (!deep || !stage?.ok) return; if (fingers.size || [...brushes.values()].some(b => b.busy) || front() || document.hidden) return void setTimeout(go, 1500); const id = l.shift(); if (!id) return; if (!kept.has('mask' + id)) small(null, 'mask', id); setTimeout(go, 400); }; setTimeout(go, 1500);
 }
 const chosen = id => kind === 'pages' ? id === S.page : kind === 'sticker' ? id === S.sticker && S.tool === 'sticker' : kind === 'mask' ? S.mask === id : S.toys.includes(id);
 function take(id) {
@@ -307,10 +317,10 @@ function dab(o, x, y) {
   taught.page ||= now(); o.layer = p[2]; const s = easel.begin(how, p[0], p[1]); if (s && !s.grow) { o.stroke = s; s.chain = o.chain; } return !!s;
 }
 /* A stroke keeps inside the lines, so a slip over them does no harm. But a brush that stays in the next shape for a moment means that shape: there it goes on painting. The same between the child and the picture. */
-const STAY = { field: 330, child: 650 };
+const STAY = { field: 330, child: 650, part: 60 };
 function hop(o, x, y) {
   if (S.tool === 'fill' || S.tool === 'sticker') return; const p = place(x, y), me = p && onMe(x, y, p); let on = 0;
-  if (o.skin) on = p && !me ? STAY.child : 0; else if (o.stroke && p) { if (me) on = STAY.child; else if (p[2] !== o.layer) on = STAY.field; else if (o.stroke.id) { const id = easel.aim(p[0], p[1]); on = id && id !== o.stroke.id ? STAY.field : 0; } }
+  if (o.skin) on = p && !me ? STAY.child : me && !o.skin.grow && o.skin.zone && stage.skin.zone(x, y) !== o.skin.zone ? STAY.part : 0; else if (o.stroke && p) { if (me) on = STAY.child; else if (p[2] !== o.layer) on = STAY.field; else if (o.stroke.id) { const id = easel.aim(p[0], p[1]); on = id && id !== o.stroke.id ? STAY.field : 0; } }
   if (!on) { o.astray = 0; return; } o.astray ||= now(); if (now() - o.astray < on) return; o.astray = 0; if (o.stroke) easel.end(o.stroke); if (o.skin) stage.skin.end(o.skin); o.stroke = o.skin = null; dab(o, x, y); refresh();
 }
 function pull(o, x, y) {
@@ -334,13 +344,13 @@ class Brush {
     if (this.dx !== undefined && Math.hypot(x - this.dx, y - this.dy) > 60) this.dx = undefined;      // what appears under a hand that has just pressed is not what it came for: it has to move first
     const closing = S.way === 'pinch' && (down || this.hand?.gap < .62), at = this.busy || this.taken && !front() && this.t < 0 ? null : chipAt(x, y, this.chip, closing); if (this.chip && !this.chip.isConnected) this.chip = null; this.aim(at?.b || null);
     if (this.chip) { if (down && S.way === 'pinch') { if (fresh && !(this.fired && now() - this.didAt < 450)) this.fire('pinch'); else if (this.taken && !this.fired && this.chip.dataset.color && this.did?.dataset.color) { this.t += ms; if (this.t >= 260) this.fire('slide'); } this.taken = true; }      // still pinching and on to the next pot: that is the colour meant
-    else if (!this.fired && this.dx === undefined) { this.t += ms; if (this.t >= at.hold) this.fire('rest'); } }
+    else if (!this.fired && this.dx === undefined) { const chosen = this.chip.getAttribute('aria-pressed') === 'true', side = this.chip.parentNode === $('left'); at.wait = chosen ? side ? HOLD.tile : 1e9 : at.hold * (this.restAt && now() - this.restAt < 2600 ? 1.8 : 1); this.t = Math.hypot(this.vx, this.vy) < 420 ? this.t + ms : Math.max(0, this.t - ms * 2); if (this.t >= at.wait) { this.restAt = now(); this.fire('rest'); } } }
     if (fresh && !this.chip && front() === 'book' && aside() && !inCard(x, y) && this.dx === undefined) { book(false); this.taken = true; }      // a pinch beside the wardrobe shuts it
     /* A sticker taken with closed fingers is in the hand at once. */
     if (down && this.taken && S.tool === 'sticker' && S.sticker && !this.chip && !front() && now() - this.didAt < 4000) this.taken = false;
     /* A colour taken with closed fingers is on the brush: it paints as soon as the hand has come to the picture and slows down there. */
     this.calm = down && this.taken && !this.chip && !front() && !inCard(x, y) && this.dx === undefined && this.did?.parentElement === $('right') && Math.hypot(this.vx, this.vy) < 260 ? (this.calm || 0) + ms : 0; if (this.calm > 260) this.taken = false;
-    this.ring = this.chip && !this.fired && !down && this.t > 90 ? Math.min(1, this.t / at.hold) : null; const free = !this.chip && !inCard(x, y) && !front() && !(onButton(x, y) && !this.busy), p = free ? place(x, y) : null; this.over = p && !onMe(x, y, p) ? easel.aim(p[0], p[1]) : 0;
+    this.ring = this.chip && !this.fired && !down && this.t > 90 && !(at.wait > 1e8) ? Math.min(1, this.t / (at.wait || at.hold)) : null; const free = !this.chip && !inCard(x, y) && !front() && !(onButton(x, y) && !this.busy), p = free ? place(x, y) : null; this.over = p && !onMe(x, y, p) ? easel.aim(p[0], p[1]) : 0;
     if (down && !this.taken && !this.chip) { if (this.busy) pull(this, x, y); else if (p && !(this.filled && S.tool === 'fill')) { if (grip(this, x, y)) this.filled = S.tool === 'fill'; } }
     if (!down) this.filled = false; this.glass = down && scene && !!(this.stroke || this.skin); this.shut = down && this.taken && !this.chip ? this.shut + ms : 0;
     const g = this.hand?.gap ?? 1, px = scene ? stage.layer(1)[2] / 1600 : page[2] / W;

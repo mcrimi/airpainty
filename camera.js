@@ -45,7 +45,7 @@ async function makeMirror(wasm, face, looks, body) {
 }
 async function reflect(v, s, t) {
   looking = true; const eye = mirror; let r = null, img = null; lastLook = t; try { img = await createImageBitmap(v); r = await eye.look(img, t); } catch (e) { if (mirror === eye) { console.error(e); mirror = null; mirrorOn = false; eye.close(); if (fell++ < 2) seeChild(); } } looking = false; rested = now() + (late > 70 ? Math.min(90, late - 40) : 0);
-  if (!r) return; if (s !== stream || !scene || still) { r.img?.close?.(); return; } if (!there) { let n = 0; for (const a of r.mask) if (a > 128) n++; if (n / r.mask.length < .012) { r.img?.close?.(); return; } there = true; rule(); stage.open(calm); }
+  if (!r) return; if (s !== stream || !scene || still) { r.img?.close?.(); return; } if (!there) { let n = 0; for (const a of r.mask) if (a > 128) n++; if (n / r.mask.length < .012) { r.img?.close?.(); return; } there = true; ahead(); rule(); stage.open(calm); }
   stage.see(r.img, r.mask, r.w, r.h, r.faces, r); film.face(t, now() - t, stage.faces);
 }
 let late = 0, rested = 0;      // how old a hand is when it is known; until when the mirror leaves the machine to the hands

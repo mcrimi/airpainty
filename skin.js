@@ -51,10 +51,15 @@ vec3 painted(Spot sp,vec2 at,vec2 u,vec3 c,float l,float drawn){
 
 /* A place, a direction and a size that are seen again and again with some shaking: calm at rest, at once when it really moves. */
 class Anchor {
-  constructor() { this.p = v3(0, 0, -50); this.q = new T.Quaternion(); this.k = 1; this.v = v3(0, 0, 0); this.t = -1e9; this.to = new T.Matrix4(); this.from = new T.Matrix4(); this.past = []; }
-  see(p, q, k, t, calm, led) {                                    // calm: how slowly turning and growing are believed; led: something else moves it already, this only corrects
-    if (t - this.t > KEEP) { this.p.copy(p); this.q.copy(q); this.k = k; } else { const e = this.p.distanceTo(p); this.p.lerp(p, led ? clamp(.2 + e * .2, 0, 1) : clamp(.35 + e * 1.3, 0, 1)); const a = this.q.angleTo(q) * 180 / Math.PI; this.q.slerp(q, clamp(.3 + a / 8, 0, 1) * calm); this.k = lerp(this.k, k, clamp(.25 + Math.abs(k / this.k - 1) * 10, 0, 1) * calm); }
-    this.t = t;
+  constructor() { this.p = v3(0, 0, -50); this.q = new T.Quaternion(); this.k = 1; this.v = v3(0, 0, 0); this.t = this.sure = -1e9; this.to = new T.Matrix4(); this.from = new T.Matrix4(); this.past = []; }
+  see(p, q, k, t, calm, led, shy) {                               // calm: how slowly turning and growing are believed; led: something else moves it already, this only corrects; shy: a hand is near, so glide
+    if (t - this.t > KEEP) { this.p.copy(p); this.q.copy(q); this.k = k; } else if (shy) { const g = 1 - Math.exp((this.t - t) / 150); this.p.lerp(p, g); this.q.slerp(q, g * .8); this.k = lerp(this.k, k, g * .6); } else { const e = this.p.distanceTo(p); this.p.lerp(p, led ? clamp(.2 + e * .2, 0, 1) : clamp(.35 + e * 1.3, 0, 1)); const a = this.q.angleTo(q) * 180 / Math.PI; this.q.slerp(q, clamp(.3 + a / 8, 0, 1) * calm); this.k = lerp(this.k, k, clamp(.25 + Math.abs(k / this.k - 1) * 10, 0, 1) * calm); }
+    this.t = this.sure = t; this.odd = null;
+  }
+  /* With a hand before her, the networks still find a face, but beside the real one and of another size, for one look or for ten. A jump is only believed when it goes on from there; how far she can have moved depends on how long ago the last look was. */
+  sane(p, q, k, t) {
+    const far = (b, s) => p.distanceTo(b.p) > (1.5 + 14 * s) * b.k || Math.abs(k / b.k - 1) > .07 + .05 * s || q.angleTo(b.q) > .3 + s; if (t - this.t > KEEP || !far(this, Math.min(1, (t - this.sure) / 1000))) return true;
+    const o = this.odd, now = { p: p.clone(), q: q.clone(), k, t, last: t }; if (!o || t - o.last > 700 || far(o, (t - o.last) / 1000)) { this.odd = now; return false; } this.odd = { ...now, t: o.t }; return t - o.t > 450;
   }
   set(S, t) { this.from.compose(this.p, this.q, v3(this.k, this.k, this.k)).multiply(new T.Matrix4().compose(S.C, new T.Quaternion(), S.R)); this.to.copy(this.from).invert(); const x = v3(1, 0, 0).applyQuaternion(this.q); this.past.push({ t, from: this.from.clone(), mid: v3(0, S.C.y ? 0 : 1.5, S.C.y ? 0 : -3).multiplyScalar(this.k).applyQuaternion(this.q).add(this.p), k: this.k, roll: Math.atan2(x.y, x.x) }); if (this.past.length > 60) this.past.shift(); }
   at(t) { let b = null; for (const q of this.past) if (!b || Math.abs(q.t - t) < Math.abs(b.t - t)) b = q; return b; }
@@ -63,7 +68,7 @@ class Anchor {
 export class Skin {
   constructor(stage) {
     this.stage = stage; this.log = []; this.strokes = []; this.late = false; this.odd = false; this.gw = Math.ceil(Math.max(SHEETS.head.w, SHEETS.body.w) / RUB); this.gh = Math.ceil(Math.max(SHEETS.head.h, SHEETS.body.h) / RUB); this.rub = new Uint8Array(this.gw * this.gh * 4);
-    this.who = [0, 1].map(i => ({ i, head: new Anchor(), body: new Anchor(), easel: {}, tint: {}, tone: [.25, .55, .55, .4, .4], mem: {}, below: v3(0, -20, 0), wide: .88, posed: -1e9, known: [0, 0], faced: -1e9, covered: -1e9, since: 9, veil: 0 })); this.sheets = this.who.flatMap(p => [p.head, p.body]);
+    this.who = [0, 1].map(i => ({ i, head: new Anchor(), body: new Anchor(), easel: {}, tint: {}, tone: [.25, .55, .55, .4, .4], mem: {}, below: v3(0, -20, 0), wide: .88, posed: -1e9, known: [0, 0], faced: -1e9, covered: -1e9, nigh: -1e9, since: 9, veil: 0 })); this.sheets = this.who.flatMap(p => [p.head, p.body]);
   }
   /* what the shader needs; made together with the material of the child */
   uniforms() {
@@ -77,9 +82,10 @@ export class Skin {
   /* faces: matrices of the faces in this very picture, in the space of the stage; x: { t, kinds, body, tiny } as the mirror sends them */
   see(faces, x) {
     this.wall = performance.now(); const t = this.t = x.t ?? this.wall, live = p => t - p.head.t < KEEP, used = new Set(), m4 = new T.Matrix4(), list = faces.slice(0, 2).map(f => { const p = v3(0, 0, 0), q = new T.Quaternion(), k = v3(1, 1, 1); m4.fromArray(f.m).decompose(p, q, k); return { p, q, k: (k.x + k.y + k.z) / 3 }; }).filter((f, i, all) => !all.slice(0, i).some(g => g.p.distanceTo(f.p) < 9 * g.k));      // one face reported twice
-    const free = [...list]; const here = this.who.filter(live); for (const p of here) { const f = free.sort((a, b) => a.p.distanceTo(p.head.p) - b.p.distanceTo(p.head.p))[0]; if (f && (f.p.distanceTo(p.head.p) < 16 || here.length === 1 && list.length === 1)) { free.shift(); used.add(p); this.face(p, f, t); } }
-    if (free.length && here.length) { this.extra = (this.extra || 0) + 1; if (this.extra < 8) free.length = 0; } else this.extra = 0;      // a second child is believed after a moment, a ghost never lasts so long
-    for (const f of free) { const p = this.who.filter(p => !used.has(p) && !live(p)).sort((a, b) => this.owns(b) - this.owns(a) || a.head.p.distanceTo(f.p) - b.head.p.distanceTo(f.p) || a.i - b.i)[0]; if (p) { used.add(p); if (t - p.faced > 6000) { p.known = [0, 0]; p.since = 9; p.covered = -1e9; } p.head.t = -1e9; if (t - p.body.t > KEEP) p.body.t = -1e9; this.face(p, f, t); } }
+    this.hand = null; for (const q of this.shown || []) if (Math.abs(q.t - t) < 600 && !(Math.abs(this.hand?.t - t) <= Math.abs(q.t - t))) this.hand = q; const still = (p, f) => p.faced > 0 && t - p.faced < 6000 && f.p.distanceTo(p.head.p) < 12 ? 1 : 0;      // still: whoever was at that place a moment ago is there again
+    const free = [...list]; const here = this.who.filter(live); for (const p of here) { const f = free.sort((a, b) => a.p.distanceTo(p.head.p) - b.p.distanceTo(p.head.p))[0]; if (f && (f.p.distanceTo(p.head.p) < 16 || here.length === 1 && list.length === 1 && !this.near(p))) { free.shift(); used.add(p); this.face(p, f, t); } }
+    if (free.length && here.length) { const e = this.extra ||= { n: 0, t }; if (++e.n < 3 || t - e.t < 600) free.length = 0; } else this.extra = null;      // a second child is believed after a moment, a ghost never lasts so long
+    for (const f of free) { const p = this.who.filter(p => !used.has(p) && !live(p)).sort((a, b) => still(b, f) - still(a, f) || this.owns(b) - this.owns(a) || a.head.p.distanceTo(f.p) - b.head.p.distanceTo(f.p) + (a.faced < 0) * 30 - (b.faced < 0) * 30 || a.i - b.i)[0]; if (p) { used.add(p); if (t - p.faced > 6000) { p.known = [0, 0]; p.since = 9; p.covered = -1e9; } p.head.t = -1e9; if (t - p.body.t > KEEP) p.body.t = -1e9; this.face(p, f, t); } }
     if (x.body !== undefined) this.pose(x.body, t, used);
     for (const p of this.who) if (!used.has(p) && p.known[0] > 2 && this.hidden(p) && t - p.faced < 5000 && t - p.head.t < 5000) p.head.t = t;      // a hand hides the face from the network as well: the head is still there
     for (const p of this.who) { if (live(p)) p.head.set(SHEETS.head, t); if (t - p.posed > 600 && live(p)) { const h = p.head; p.body.see(v3(p.below.x, p.below.y, 0).multiplyScalar(h.k).add(h.p).setZ(-50), new T.Quaternion(), h.k * p.wide, t, .3); } if (t - p.body.t < KEEP) p.body.set(SHEETS.body, t); }
@@ -88,45 +94,53 @@ export class Skin {
     if (x.kinds?.tiny) this.tones(x.kinds.tiny); this.palms(t);
   }
   /* Where the hand tracker sees her hands: l holds lists of 21 points in the camera picture. The parts network takes a hand that is close to the camera, and the arm behind it, for hair or face now and then. */
-  hands(l, t) { const a = this.shown ||= []; a.push({ l, t }); if (a.length > 24) a.shift(); }
+  hands(l, t) { const a = this.shown ||= []; a.push({ l, t }); while (a.length > 90 || a.length > 1 && t - a[0].t > 4000) a.shift(); }
   palms(t) {
-    this.fresh = true; if (!this.u || !this.shown?.length) return; let b = null; for (const q of this.shown) if (!b || Math.abs(q.t - t) < Math.abs(b.t - t)) b = q; const c = this.pad.getContext('2d'), W = this.pad.width, H = this.pad.height, on = Math.abs(b.t - t) < 260; if (on || t - b.t > 1500) this.cover(on ? b : { l: [] }, t); c.globalCompositeOperation = 'source-over'; c.fillStyle = '#000'; c.fillRect(0, 0, W, H); this.u.uHandsOn.value = on ? 1 : 0; this.palm.needsUpdate = true; if (!on) return;
+    this.fresh = true; if (!this.u || !this.shown?.length) return; let b = null; for (const q of this.shown) if (!b || Math.abs(q.t - t) < Math.abs(b.t - t)) b = q; const c = this.pad.getContext('2d'), W = this.pad.width, H = this.pad.height, on = Math.abs(b.t - t) < 260; const i = this.shown.indexOf(b); this.unsure = !on && t - b.t < 4000 && [i - 1, i, i + 1].some(n => this.shown[n] && this.who.some(p => t - p.head.t < KEEP && this.reach(p, this.shown[n].l) < 1.3));      // no look at the hands at that very moment, and one before the face a little earlier or later if (!on && t - this.laid < 600 && this.who.some(p => this.hidden(p) && t - p.head.t < KEEP)) { this.cover({ l: [] }, t); return; }      // the tracker lost a hand before her face: most likely it is still there
+    if (on) this.laid = t; if (on || t - b.t > 1500) this.cover(on ? b : { l: [] }, t); c.globalCompositeOperation = 'source-over'; c.fillStyle = '#000'; c.fillRect(0, 0, W, H); this.u.uHandsOn.value = on ? 1 : 0; this.palm.needsUpdate = true; if (!on) return;
     c.lineCap = c.lineJoin = 'round'; for (const wide of [1, 0]) for (const h of b.l) {      // red: the hand; green: a good deal round it, for its white border and whatever the points miss
       c.globalCompositeOperation = 'lighter'; c.fillStyle = c.strokeStyle = wide ? '#0f0' : '#f00';
       const p = h.map(q => [q[0] * W, q[1] * H]), far = (a, b) => Math.hypot(p[a][0] - p[b][0], p[a][1] - p[b][1]), s = Math.max(far(0, 9), far(0, 5), far(5, 17) * 1.25), line = l => { c.beginPath(); l.forEach((i, n) => n ? c.lineTo(...p[i]) : c.moveTo(...p[i])); c.stroke(); };
       const more = wide * s * .5; c.lineWidth = s * .27 + more; for (let f = 1; f < 21; f += 4) line([f, f + 1, f + 2, f + 3]); c.beginPath(); [0, 1, 5, 9, 13, 17].forEach((i, n) => n ? c.lineTo(...p[i]) : c.moveTo(...p[i])); c.closePath(); c.fill(); c.stroke();
-      const m = [(p[5][0] + p[17][0] + p[9][0]) / 3, (p[5][1] + p[17][1] + p[9][1]) / 3]; let dx = p[0][0] - m[0], dy = p[0][1] - m[1], n = Math.hypot(dx, dy) || 1, len = s * 3.4; const e = this.elbows?.filter(q => Math.hypot(q.w[0] * W - p[0][0], q.w[1] * H - p[0][1]) < s * 1.2 && t - q.t < 700)[0]; if (e) { const X = (e.e[0] - e.w[0]) * W, Y = (e.e[1] - e.w[1]) * H, L = Math.hypot(X, Y); if (L > s * .8 && (X * dx + Y * dy) / L / n > -.2) { dx = X; dy = Y; n = L; len = L * 1.15; } }      // the forearm: towards the elbow, or straight on from the hand
+      const m = [(p[5][0] + p[17][0] + p[9][0]) / 3, (p[5][1] + p[17][1] + p[9][1]) / 3]; let dx = p[0][0] - m[0], dy = p[0][1] - m[1], n = Math.hypot(dx, dy) || 1, len = s * 4.8; const e = this.elbows?.filter(q => Math.hypot(q.w[0] * W - p[0][0], q.w[1] * H - p[0][1]) < s * 1.2 && t - q.t < 700)[0]; if (e) { const X = (e.e[0] - e.w[0]) * W, Y = (e.e[1] - e.w[1]) * H, L = Math.hypot(X, Y); if (L > s * .8 && (X * dx + Y * dy) / L / n > -.2) { dx = X; dy = Y; n = L; len = L * 1.15; } }      // the forearm: towards the elbow, or straight on from the hand
       dx /= n; dy /= n; const a = s * .36 + more * .5, z = s * .5 + more * .7, [x, y] = p[0], X = x + dx * len, Y = y + dy * len; c.beginPath(); c.moveTo(x - dy * a, y + dx * a); c.lineTo(X - dy * z, Y + dx * z); c.lineTo(X + dy * z, Y - dx * z); c.lineTo(x + dy * a, y - dx * a); c.closePath(); c.fill();
     }
   }
   /* Is a hand, or the arm behind it, before a head? Then that head is shown as it was before. When the tracker loses a hand that was just there, it is most likely still there. */
+  reach(p, l) {      // how near they come to a head: under 1 is before it
+    let least = 9; for (const h of l) { const q = h.map(v => this.css(v[0], v[1])), m = [5, 9, 17].reduce((a, i) => [a[0] + q[i][0] / 3, a[1] + q[i][1] / 3], [0, 0]), arm = [.6, 1.2, 1.8, 2.4, 3, 3.6, 4.2].map(k => [q[0][0] + (q[0][0] - m[0]) * k, q[0][1] + (q[0][1] - m[1]) * k]); for (const [x, y] of [...q, m, ...arm]) { const [a, c] = this.flat(p, 'head', x, y, -2.5); least = Math.min(least, Math.hypot(a / 11.4, (c - 1.4) / 14.4)); } } return least;
+  }
   cover(b, t) {
     for (const p of this.who) {
-      if (!(t - p.head.t < KEEP)) continue; const over = b.l.some(h => { const q = h.map(v => this.css(v[0], v[1])), m = [5, 9, 17].reduce((a, i) => [a[0] + q[i][0] / 3, a[1] + q[i][1] / 3], [0, 0]), arm = [.6, 1.2, 1.8, 2.4].map(k => [q[0][0] + (q[0][0] - m[0]) * k, q[0][1] + (q[0][1] - m[1]) * k]); return [...q, m, ...arm].some(([x, y]) => { const [a, c] = this.flat(p, 'head', x, y, -2.5); return Math.hypot(a / 11.4, (c - 1.4) / 14.4) < 1; }); });
+      if (!(t - p.head.t < KEEP)) continue; const least = this.reach(p, b.l), over = least < 1; if (least < 1.7) p.nigh = t;
       p.since = over ? 0 : p.since + 1; if (over) { p.covered = t; p.gone = 0; } else if (!b.l.length && t - p.covered < 260 && !p.gone) p.gone = t; else if (b.l.length) p.gone = 0;
     }
   }
+  near(p) { return this.t - p.nigh < 500 || this.hidden(p) || !!this.hand && this.reach(p, this.hand.l) < 1.7; }
   hidden(p) { return !p.since || this.t - p.covered < (p.gone ? 1400 : 320); }
   /* What the memory should look at now, once for every picture: a head that nothing is before, and the chest wherever no hand is. */
   toLearn() {
     if (!this.fresh) return []; this.fresh = false; const l = [], look = this.stage.sketch ? 1 : 0; if (this.look !== look) { this.look = look; for (const p of this.who) p.known = [0, 0]; }
     for (const p of this.who) { const now2 = i => { const n = p.known[i]++; return n < 1 ? 1 : i ? .3 : .5; }; if (p.known[0] > 12 && p.known[1] > 12 && (this.turn = (this.turn || 0) + 1) % 3) continue;      // well known by now: every third look is enough
-      if (p.faced === this.t && !this.hidden(p)) l.push([p.i * 2, now2(0)]); if (this.t - p.posed < 200 && this.t - p.body.t < KEEP) l.push([p.i * 2 + 1, now2(1)]); } return l;
+      if (p.faced === this.t && !this.hidden(p) && !this.unsure) l.push([p.i * 2, now2(0)]); if (this.t - p.posed < 200 && this.t - p.body.t < KEEP && !this.unsure) l.push([p.i * 2 + 1, now2(1)]); } return l;
   }
   /* Parts of her that were found in an earlier picture: from a place in the window now to the same place on her then. Moving, tilting and growing are enough, since the parts are mostly outlines. */
   then(a, out) { const o = a.at(this.seenAt), n = a.past[a.past.length - 1]; if (!o || o === n) return out.set(1, 0, 0, 0); const [x, y] = this.stage.screen(n.mid), [X, Y] = this.stage.screen(o.mid), k = o.k / n.k, d = n.roll - o.roll, c = Math.cos(d) * k, s = Math.sin(d) * k; out.set(c, s, X - c * x + s * y, Y - s * x - c * y); }
   owns(p) { return ZONES.some(z => p.easel[z]?.used) || KINDS.some(k => p.tint[k]?.c) ? 1 : 0; }
   /* The chest goes along with the head until the shoulders are looked at again; what differs is put right then. */
-  face(p, f, t) { const was = p.head.p.clone(), known = t - p.head.t < KEEP; p.head.see(f.p, f.q, f.k, t, 1); if (known) p.body.p.add(p.head.p).sub(was); p.hold = null; p.faced = t; }
+  face(p, f, t) {
+    const was = p.head.p.clone(), known = t - p.head.t < KEEP, shy = known && this.near(p); if (shy && !p.head.sane(f.p, f.q, f.k, t)) { p.head.t = t; p.faced = t - 1; p.doubt = t; return; }
+    p.head.see(f.p, f.q, f.k, t, 1, false, shy); if (known) p.body.p.add(p.head.p).sub(was); p.hold = null; p.faced = t;
+  }
   /* A hand before the face often hides it from the face network. The one for the shoulders still knows eyes and ears, so the head is carried on with them. */
   pose(b, t, used) {
     const S = this.stage, D = 50; this.arms = null; if (!b) return; this.elbows = [[13, 15], [14, 16]].filter(([e, w]) => b.p[e * 4 + 3] > .4 && b.p[w * 4 + 3] > .4).map(([e, w]) => ({ e: [b.p[e * 4], b.p[e * 4 + 1]], w: [b.p[w * 4], b.p[w * 4 + 1]], t })); const at = i => { const [x, y] = this.css(b.p[i * 4], b.p[i * 4 + 1]); return S.world(x, y, D); }, sure = i => b.p[i * 4 + 3], eye = at(2).add(at(5)).multiplyScalar(.5), span = at(5).sub(at(2));
     const p = this.who.filter(p => t - p.head.t < KEEP || t - p.body.t < KEEP).sort((a, c) => a.head.p.distanceTo(eye) - c.head.p.distanceTo(eye))[0]; if (!p || p.head.p.distanceTo(eye) > 25 * p.head.k) return;
-    if (used.has(p)) p.mark = { eye, span, p: p.head.p.clone(), q: p.head.q.clone(), k: p.head.k }; else if (p.mark && t - p.faced < 5000 && Math.min(sure(2), sure(5)) > .5) { const m = p.mark, turn = new T.Quaternion().setFromAxisAngle(v3(0, 0, 1), Math.atan2(span.y, span.x) - Math.atan2(m.span.y, m.span.x)), k = clamp(span.length() / Math.max(.5, m.span.length()), .8, 1.25); p.head.see(m.p.clone().sub(m.eye).multiplyScalar(k).applyQuaternion(turn).add(eye).setZ(-D), turn.multiply(m.q), m.k * k, t, .5); }
+    if (p.faced === t) p.mark = { eye, span, p: p.head.p.clone(), q: p.head.q.clone(), k: p.head.k }; else if (p.mark && !used.has(p) && t - p.faced < 5000 && Math.min(sure(2), sure(5)) > .5) { const m = p.mark, turn = new T.Quaternion().setFromAxisAngle(v3(0, 0, 1), Math.atan2(span.y, span.x) - Math.atan2(m.span.y, m.span.x)), k = clamp(span.length() / Math.max(.5, m.span.length()), .93, 1.07), P = m.p.clone().sub(m.eye).multiplyScalar(k).applyQuaternion(turn).add(eye).setZ(-D), Q = turn.clone().multiply(m.q); if (p.head.sane(P, Q, m.k * k, t)) p.head.see(P, Q, m.k * k, t, .5, false, true); else p.head.t = t; }
     if (Math.min(sure(11), sure(12)) > .4) {
       const l = at(11), r = at(12), w = i => v3(-b.w[i * 3], -b.w[i * 3 + 1], -b.w[i * 3 + 2]), X = w(12).sub(w(11)); X.z = clamp(X.z, -1.2 * Math.abs(X.x), 1.2 * Math.abs(X.x)); X.x = Math.abs(X.x); X.normalize(); const flat = Math.hypot(X.x, X.y), len = Math.hypot(r.x - l.x, r.y - l.y) / Math.max(.6, flat); const roll = Math.atan2(r.y - l.y, r.x - l.x); X.set(Math.cos(roll) * flat, Math.sin(roll) * flat, X.z).normalize();
       const hip = clamp((Math.min(sure(23), sure(24)) - .3) * 1.6, 0, .8), Y = w(11).add(w(12)).sub(w(23)).sub(w(24)); Y.z *= .3; Y.normalize().multiplyScalar(hip).add(v3(-Math.sin(roll) * .5, 1, 0).multiplyScalar(1 - hip)); Y.addScaledVector(X, -Y.dot(X)).normalize(); const Z = X.clone().cross(Y), q = new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(X, Y, Z)), mid = l.add(r).multiplyScalar(.5), k = clamp(len / 32, .3 * p.head.k, 1.6 * p.head.k);
-      p.body.see(mid, q, k, t, p.body.t < 0 ? 1 : .35, used.has(p)); p.posed = t; if (used.has(p)) { const h = p.head; p.below.lerp(mid.clone().sub(h.p).divideScalar(h.k), .05); p.wide = lerp(p.wide, k / h.k, .05); }
+      const shy = this.near(p) && p.body.t > 0; if (shy && !p.body.sane(mid, q, k, t)) p.body.t = t; else p.body.see(mid, q, k, t, p.body.t < 0 ? 1 : .35, used.has(p), shy); p.posed = t; if (p.faced === t && !shy) { const h = p.head; p.below.lerp(mid.clone().sub(h.p).divideScalar(h.k), .05); p.wide = lerp(p.wide, k / h.k, .05); }
       /* her arms: what is painted on the chest must not lie on a sleeve that passes before it, or on a hand before the neck. A bare arm is seen to be skin, so nothing has to be left out round it. */
       this.arms = { p, list: [[13, 15, 19, 11], [14, 16, 20, 12]].flatMap(([e, w, f]) => { if (sure(w) < .6 || b.p[w * 4 + 1] > 1.05) return [null, null]; const E = at(e), W = at(w), F = at(f).sub(W).multiplyScalar(1.6).add(W), bare = [.35, .6, .85].filter(k => this.kindAt(lerp(b.p[e * 4], b.p[w * 4], k), lerp(b.p[e * 4 + 1], b.p[w * 4 + 1], k)) === 1).length > 1; return [bare ? null : [E, W], [W, F]].map(l => l && l.map(q => q.clone().sub(mid))); }) };
     }

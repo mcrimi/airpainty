@@ -18,10 +18,19 @@ function blur(a, o, w, h, r) {                                    // mean over a
   for (let x = 0; x < w; x++) s[x] = t[x] * (r + 1); for (let y = 1; y <= r; y++) for (let x = 0, i = y * w; x < w; x++) s[x] += t[i + x];
   for (let y = 0; y < h; y++) { const i = y * w, u = Math.min(h - 1, y + r + 1) * w, v = Math.max(0, y - r) * w; for (let x = 0; x < w; x++) { o[i + x] = s[x] * k; s[x] += t[u + x] - t[v + x]; } } return o;
 }
+/* What is hardly there comes and goes with every look: a patch of a chair, a hole as big as a thumb. Small patches away from her are left out, small holes in her are filled. */
+function tidy(on, w, h) {
+  const n = w * h, seen = spare.seen?.length === n ? spare.seen.fill(0) : spare.seen = new Uint8Array(n), q = spare.q?.length === n ? spare.q : spare.q = new Int32Array(n);
+  for (let i = 0; i < n; i++) if (!seen[i]) {
+    const v = on[i]; let a = 0, b = 0; q[b++] = i; seen[i] = 1; const add = j => { if (!seen[j] && on[j] === v) { seen[j] = 1; q[b++] = j; } }; while (a < b) { const j = q[a++], x = j % w; if (x) add(j - 1); if (x < w - 1) add(j + 1); if (j >= w) add(j - w); if (j < n - w) add(j + w); }
+    if (b < n * (v ? .006 : .0012)) for (a = 0; a < b; a++) on[q[a]] = 1 - v;
+  }
+}
 function soften(src, w, h, prev, out, calm) {
   const n = w * h, fresh = !prev || prev.length !== n, now = fresh ? new Float32Array(n) : prev, r = Math.max(2, Math.round(w / 90)); if (spare.a?.length !== n) { spare.a = new Float32Array(n); spare.b = new Float32Array(n); }
   if (fresh || calm) for (let i = 0; i < n; i++) now[i] = src[i] / 255; else for (let i = 0; i < n; i++) { const e = src[i] / 255 - now[i]; now[i] += e * (.35 + .6 * Math.abs(e)); }      // small changes are shaking, large ones are her moving
-  const fine = blur(now, spare.a, w, h, 1), wide = spare.b; let sum = 0; for (let i = 0; i < n; i++) { const f = fine[i]; out[i * 2] = f * 255; if (f > .5) { wide[i] = 1; sum++; } else wide[i] = 0; }
+  const fine = blur(now, spare.a, w, h, 1), wide = spare.b, had = !fresh && now.on, on = now.on = had || new Uint8Array(n); let sum = 0; if (had) { for (let i = 0; i < n; i++) wide[i] = on[i]; blur(wide, wide, w, h, 2); for (let i = 0; i < n; i++) fine[i] += (wide[i] - .5) * .2; }      // where she was a moment ago she is still, unless it is clear
+  for (let i = 0; i < n; i++) on[i] = fine[i] > .5 ? 1 : 0; tidy(on, w, h); for (let i = 0; i < n; i++) { const f = fine[i]; out[i * 2] = clamp(on[i] ? Math.max(f, .502) : Math.min(f, .498), 0, 1) * 255; wide[i] = on[i]; sum += on[i]; }
   blur(blur(wide, wide, w, h, r), wide, w, h, r); for (let i = 0; i < n; i++) out[i * 2 + 1] = wide[i] * 255; return [now, sum / n];
 }
 
@@ -43,6 +52,13 @@ class Stage {
   /* o: w, h of the window, dpr, rect of the stage in it, crop: where the camera picture lies, all in css pixels */
   size(o) { Object.assign(this, o); if (!this.ok) return; const W = Math.round(this.w * this.dpr), H = Math.round(this.h * this.dpr); this.want = [W, H]; this.tan = this.crop && this.crop[2] > 1 ? LENS * this.h / this.crop[3] : LENS / 1.16; this.camera.fov = Math.atan(this.tan) * 360 / Math.PI; this.camera.aspect = this.w / this.h; this.camera.updateProjectionMatrix(); this.share.uSize.value.set(W, H); this.share.uDpr.value = this.dpr; VIEW.value.set(W, H); LINE.value = clamp(this.h / 330, 1.5, 3.2) * this.dpr; if (this.crop) this.share.uCrop.value.set(...this.crop); }
   put(name, from) { const t = this.tex[name], k = from.width + 'x' + from.height; if (t.dim && t.dim !== k) t.dispose(); t.dim = k; t.image = from; t.needsUpdate = true; }
+  /* Every camera trembles a little, and a pen line that is only just there would come and go with it. What hardly differs from the last picture is taken over slowly, what moves at once. */
+  still(w, h) {
+    if (!this.sketch) { this.kid.material.uniforms.uCam.value = this.tex.cam; if (this.steady) this.steady.t = -1e9; return; } const f = Math.min(1, 960 / Math.max(w, h)); w = Math.round(w * f); h = Math.round(h * f);
+    const R = this.gl, was = R.getRenderTarget(), now = performance.now(), s = this.steady ||= (() => { const rt = () => new T.WebGLRenderTarget(4, 4, { depthBuffer: false, generateMipmaps: false }), mat = new T.ShaderMaterial({ depthTest: false, depthWrite: false, blending: T.NoBlending, uniforms: { uNew: { value: this.tex.cam }, uOld: { value: null }, uSeg: { value: this.tex.seg }, uSize: { value: new T.Vector2() }, uLeast: { value: 1 } }, vertexShader: 'void main(){gl_Position=vec4(position,1.);}',
+      fragmentShader: `uniform sampler2D uNew,uOld,uSeg;uniform vec2 uSize;uniform float uLeast;void main(){vec2 u=gl_FragCoord.xy/uSize,e=1.5/uSize;vec3 a=texture2D(uNew,u).rgb;if(uLeast>=1.||texture2D(uSeg,u).g<.05){gl_FragColor=vec4(a,1.);return;}vec3 b=texture2D(uOld,u).rgb,d=a-b;for(int i=0;i<4;i++){vec2 q=u+e*vec2(i<2?1.:-1.,i==1||i==2?1.:-1.);d+=texture2D(uNew,q).rgb-texture2D(uOld,q).rgb;}float m=abs(dot(d,vec3(.3,.59,.11)))*.2;gl_FragColor=vec4(mix(b,a,max(uLeast,smoothstep(.012,.045,m))),1.);}` }), q = new T.Mesh(new T.PlaneGeometry(2, 2), mat), room = new T.Scene(); q.frustumCulled = false; room.add(q); return { pair: [rt(), rt()], mat, room, t: -1e9 }; })();
+    const [old, next] = s.pair, fresh = old.width !== w || old.height !== h || now - s.t > 2000, u = s.mat.uniforms; if (next.width !== w || next.height !== h) next.setSize(w, h); u.uOld.value = old.texture; u.uSize.value.set(w, h); u.uLeast.value = fresh ? 1 : 1 - Math.exp((s.t - now) / 220); s.t = now; R.setRenderTarget(next); R.render(s.room, this.camera); R.setRenderTarget(was); s.pair.reverse(); this.kid.material.uniforms.uCam.value = next.texture;
+  }
   /* A new picture: its fields (numbers), and where the front layer has something. */
   page(ids, data) {
     const w = AW, h = AH * 2, d = new Uint8Array(w * h * 2); for (let i = 0; i < w * h; i++) { d[i * 2] = ids[i] & 255; d[i * 2 + 1] = ids[i] >> 8; } this.tex.map.dispose(); this.tex.map.image = { data: d, width: w, height: h }; this.tex.map.unpackAlignment = 1; this.tex.map.needsUpdate = true;
@@ -61,7 +77,7 @@ class Stage {
   /* ---- who is there ---- */
   /* extra: what else the mirror sent with this picture: { t, kinds, body, tiny }, all of it for painting on her; each may be missing */
   see(img, m, w, h, faces, extra = {}) {
-    if (this.bmp && this.bmp !== img) this.bmp.close?.(); this.bmp = img; this.put('cam', img); const out = new Uint8Array(w * h * 2), [now, part] = soften(m, w, h, this.soft, out, extra.kinds && extra.kinds.t === extra.t); this.soft = now; this.seg = { w, h, d: out }; const t = this.tex.seg; if (t.image.width !== w || t.image.height !== h) { t.dispose(); t.minFilter = t.magFilter = T.LinearFilter; } t.image = { data: out, width: w, height: h }; t.needsUpdate = true;
+    if (this.bmp && this.bmp !== img) this.bmp.close?.(); this.bmp = img; this.put('cam', img); const out = new Uint8Array(w * h * 2), [now, part] = soften(m, w, h, this.soft, out, extra.kinds && extra.kinds.t === extra.t); this.soft = now; this.seg = { w, h, d: out }; const t = this.tex.seg; if (t.image.width !== w || t.image.height !== h) { t.dispose(); t.minFilter = t.magFilter = T.LinearFilter; } t.image = { data: out, width: w, height: h }; t.needsUpdate = true; this.still(img.width, img.height);
     this.people = part; const here = part > .012; if (here && !this.kid.visible) { this.kid.visible = true; this.fold.kid = 1; } if (!here) this.kid.visible = false; this.doll = false; this.kid.material.uniforms.uStep.value.set(1.5 / 640, 1.5 / 360);
     if (extra.tiny || !this.tinyOnce && (!this.metered || this.time - this.metered > .7)) {
       this.metered = this.time || .01; let q = extra.tiny; if (q) this.tinyOnce = true; else { const c = this.meter ||= Object.assign(document.createElement('canvas'), { width: 32, height: 18 }), g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0, 32, 18); q = { w: 32, h: 18, d: g.getImageData(0, 0, 32, 18).data }; }

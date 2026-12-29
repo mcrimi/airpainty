@@ -92,7 +92,7 @@ h1{font-size:clamp(54px,7.4vw,104px);line-height:.9;letter-spacing:-.01em;margin
 #grid{display:grid;grid-template-columns:repeat(var(--gc,3),minmax(0,var(--tw)));gap:14px;justify-content:center;align-content:center}
 #grid .chip{padding:8px 8px 9px;gap:7px;width:100%;font-size:calc(17px*min(var(--z,1),1.25))}
 #grid .chip span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#grid canvas{width:100%;border-radius:10px;background:var(--light);display:block;pointer-events:none}
+#grid canvas{width:100%;border-radius:10px;background:var(--light);display:block;pointer-events:none;opacity:0;transition:opacity .25s}#grid canvas.made{opacity:1}
 #grid .chip[aria-pressed=true]{background:var(--red);color:#fff}
 #book.side #head{flex-wrap:wrap}#book.side #tabs{order:0;flex:1 1 60%}#book.side #shut{order:1}#book.side #head>.chip:not(#shut){order:2;flex:1 1 40%}
 #book.side #tabs .chip{font-size:calc(21px*var(--z,1))}
