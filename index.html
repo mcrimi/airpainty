@@ -41,7 +41,7 @@ h1{font-size:clamp(54px,7.4vw,104px);line-height:.9;letter-spacing:-.01em;margin
 #ghost{position:absolute;left:0;top:0;pointer-events:none;z-index:8;opacity:.8;will-change:transform}
 #ghost.held{opacity:1}
 #cam{position:absolute;width:2px;height:2px;opacity:0;pointer-events:none}
-.chip{position:relative;background:var(--light) var(--sheet);box-shadow:inset 0 0 0 2.5px var(--ink);border-radius:18px;font-weight:700;font-size:17px;line-height:1.05;padding:6px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;text-align:center;transition:transform .25s ease}
+.chip{position:relative;background:var(--light) var(--sheet);box-shadow:inset 0 0 0 2.5px var(--ink);border-radius:18px;font-weight:700;font-size:calc(17px*var(--z,1));line-height:1.05;padding:6px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;text-align:center;transition:transform .25s ease}
 .chip svg{width:var(--i,44px);height:var(--i,44px);flex:none;pointer-events:none;overflow:visible}
 .chip:hover{background-color:var(--mid)}
 .chip[aria-pressed=true]{background:var(--ink);color:var(--light)}
@@ -55,7 +55,7 @@ h1{font-size:clamp(54px,7.4vw,104px);line-height:.9;letter-spacing:-.01em;margin
 .quiet #bar,.quiet #left,.quiet #right{opacity:.22}
 .away #bar,.away #left,.away #right{opacity:.16;pointer-events:none}
 #bar{position:absolute;display:flex;gap:12px;justify-content:center;align-items:flex-start}
-#bar .chip{height:var(--bh);flex:0 1 190px;flex-direction:row;gap:10px;font-size:20px;--i:calc(var(--bh)*.56);padding:0 14px}
+#bar .chip{height:var(--bh);flex:0 1 calc(190px*var(--z,1));flex-direction:row;gap:10px;font-size:calc(20px*var(--z,1));--i:calc(var(--bh)*.56);padding:0 14px}
 #bar .own{height:48px;flex:0 0 48px;padding:0;border-radius:14px;--i:26px;background:var(--light) var(--sheet)}
 #bar .own:first-of-type{margin-left:auto}
 #bar .own.on{background:var(--red);color:#fff;flex-basis:auto;padding:0 14px;font-size:16px}
@@ -69,7 +69,7 @@ h1{font-size:clamp(54px,7.4vw,104px);line-height:.9;letter-spacing:-.01em;margin
 .pot[aria-pressed=true] i{inset:3%;border-width:9px;box-shadow:0 0 0 4px var(--light),inset 0 0 0 5px var(--light)}
 .pot.aim{transform:scale(1.1)}
 #count{position:absolute;inset:0;margin:auto;width:max-content;height:max-content;font:400 min(40vh,56vw)/1 "Bagel Fat One",Figtree,sans-serif;color:var(--light);-webkit-text-stroke:min(3vh,16px) var(--ink);paint-order:stroke fill;z-index:7;pointer-events:none}
-#hint{position:absolute;transform:translateX(-50%);width:max-content;background:var(--light) var(--sheet);color:var(--ink);border:3px solid var(--ink);padding:10px 26px;border-radius:20px;font-weight:700;font-size:24px;line-height:1.2;text-align:center;pointer-events:none;z-index:4;animation:come .5s ease}
+#hint{position:absolute;transform:translateX(-50%);width:max-content;background:var(--light) var(--sheet);color:var(--ink);border:3px solid var(--ink);padding:10px 26px;border-radius:20px;font-weight:700;font-size:calc(24px*var(--z,1));line-height:1.2;text-align:center;pointer-events:none;z-index:4;animation:come .5s ease}
 @keyframes come{from{opacity:0}}
 #wait{position:absolute;inset:0;z-index:7;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:16px;text-align:center;background:var(--light) var(--sheet);animation:come .4s ease;transition:opacity .7s ease}
 #wait.gone{opacity:0;pointer-events:none}
@@ -82,7 +82,7 @@ h1{font-size:clamp(54px,7.4vw,104px);line-height:.9;letter-spacing:-.01em;margin
 #book{display:grid;grid-template-rows:auto auto minmax(0,1fr);gap:14px;overflow:hidden}
 #head{display:flex;gap:10px;align-items:stretch}
 #tabs{flex:1;display:grid;grid-template-columns:repeat(var(--tc,6),minmax(0,1fr));gap:8px}
-#tabs .chip{flex-direction:row;gap:7px;min-height:64px;font-size:17px;line-height:1.1;padding:4px 8px}
+#tabs .chip{flex-direction:row;gap:7px;min-height:64px;font-size:calc(17px*var(--z,1));line-height:1.1;padding:4px 8px}
 #tabs .chip canvas{width:46px;height:46px;flex:none}
 #head h2{margin:0;font-size:32px;line-height:58px;flex:1;white-space:nowrap}
 #head>.chip{flex:0 0 auto;min-width:62px;padding:0 14px;min-height:54px}
@@ -90,10 +90,15 @@ h1{font-size:clamp(54px,7.4vw,104px);line-height:.9;letter-spacing:-.01em;margin
 #shelf .turn{--i:40px;align-self:stretch;padding:0}
 #shelf .turn:disabled{visibility:hidden}
 #grid{display:grid;grid-template-columns:repeat(var(--gc,3),minmax(0,var(--tw)));gap:14px;justify-content:center;align-content:center}
-#grid .chip{padding:8px 8px 9px;gap:7px;width:100%;font-size:17px}
+#grid .chip{padding:8px 8px 9px;gap:7px;width:100%;font-size:calc(17px*min(var(--z,1),1.25))}
 #grid .chip span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #grid canvas{width:100%;border-radius:10px;background:var(--light);display:block;pointer-events:none}
 #grid .chip[aria-pressed=true]{background:var(--red);color:#fff}
+#book.side #head{flex-wrap:wrap}#book.side #tabs{order:0;flex:1 1 60%}#book.side #shut{order:1}#book.side #head>.chip:not(#shut){order:2;flex:1 1 40%}
+#book.side #tabs .chip{font-size:calc(21px*var(--z,1))}
+#book.side #shelf{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr) var(--aw)}
+#book.side #grid{grid-column:1/-1;grid-row:1}#book.side .turn{grid-row:2}
+#book.side.one #shelf{grid-template-rows:minmax(0,1fr)}#book.side.one .turn{display:none}
 #grid .in{position:absolute;left:14px;top:14px;width:40px;height:40px;background:var(--light);border-radius:50%;box-shadow:0 0 0 2.5px var(--ink);display:grid;place-items:center;--i:28px;color:var(--ink)}
 #spell{display:grid;gap:8px}
 #who{width:100%;height:58px;font-size:34px;text-align:center;letter-spacing:.03em;border:3px solid var(--ink);border-radius:16px;background:var(--light);padding:0 12px}

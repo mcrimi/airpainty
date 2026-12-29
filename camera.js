@@ -44,10 +44,11 @@ async function makeMirror(wasm, face, looks, body) {
   catch (e) { console.error(e); mirrorOn = false; if (stream && scene) say('You can paint, but the picture of you did not load. Reload the page to try again.', 7000); }
 }
 async function reflect(v, s, t) {
-  looking = true; const eye = mirror; let r = null, img = null; lastLook = t; try { img = await createImageBitmap(v); r = await eye.look(img, t); } catch (e) { if (mirror === eye) { console.error(e); mirror = null; mirrorOn = false; eye.close(); if (fell++ < 2) seeChild(); } } looking = false;
+  looking = true; const eye = mirror; let r = null, img = null; lastLook = t; try { img = await createImageBitmap(v); r = await eye.look(img, t); } catch (e) { if (mirror === eye) { console.error(e); mirror = null; mirrorOn = false; eye.close(); if (fell++ < 2) seeChild(); } } looking = false; rested = now() + (late > 70 ? Math.min(90, late - 40) : 0);
   if (!r) return; if (s !== stream || !scene || still) { r.img?.close?.(); return; } if (!there) { let n = 0; for (const a of r.mask) if (a > 128) n++; if (n / r.mask.length < .012) { r.img?.close?.(); return; } there = true; rule(); stage.open(calm); }
   stage.see(r.img, r.mask, r.w, r.h, r.faces, r); film.face(t, now() - t, stage.faces);
 }
+let late = 0, rested = 0;      // how old a hand is when it is known; until when the mirror leaves the machine to the hands
 let busy = null, waiting = null, lastTs = 0, shot = null, cams = [], camId = null, asked = 0;
 const drop = job => { if (job) Promise.resolve(job.img).then(i => i.close?.(), () => {}); };
 function grab(v) {
@@ -56,14 +57,14 @@ function grab(v) {
   if (window.VideoFrame) try { const f = new VideoFrame(v); if (f.displayWidth === w && f.displayHeight === h && !f.rotation) return f; f.close(); } catch {} return createImageBitmap(v);
 }
 function onFrame(v, s, meta) {
-  if (stream !== s) return; next(v, s); camNew = true; const t = Math.max(now(), lastTs + 1); lastTs = t; if (mirror && scene && !looking && !still && v.videoWidth && t - lastLook > 24) reflect(v, s, t);
+  if (stream !== s) return; next(v, s); camNew = true; const t = Math.max(now(), lastTs + 1); lastTs = t; if (mirror && scene && !looking && !still && v.videoWidth && t - lastLook > 24 && t > rested) reflect(v, s, t);
   if (tracker && v.videoWidth) { if (Math.abs(v.videoWidth / v.videoHeight - hands.aspect) > .01) layout(); const job = { s, t, c: Math.min(t, meta?.captureTime || t - 6), img: grab(v) }; if (busy) { drop(waiting); waiting = job; } else track(job); }
 }
 async function track(job) {
   busy = job; let r = null; const eye = tracker;
   try { r = await eye.look(job.img.then ? await job.img : job.img, job.t); } catch (e) { if (tracker === eye) { console.error(e); tracker = null; eye.close(); makeTracker().catch(e => { console.error(e); say('Hand tracking stopped. Reload the page to start it again.', 9000); }).finally(() => { progress = null; }); } }
   busy = null; const q = waiting; waiting = null; if (q) q.s === stream && tracker ? track(q) : drop(q); if (!r || job.s !== stream) return;
-  if (deep) stage.skin.hands(r.landmarks.map(l => l.map(q => [q.x, q.y])), job.t); film.hands(job.t, now() - job.t, r); if (r.landmarks.length) lastHand = now();
+  if (deep) stage.skin.hands(r.landmarks.map(l => l.map(q => [q.x, q.y])), job.t); film.hands(job.t, now() - job.t, r); late += (now() - job.t - late) * .08; if (r.landmarks.length) lastHand = now();
   hands.update(r.landmarks.map((l, i) => ({ p: l.map(q => [q.x, q.y]), score: r.handedness[i]?.[0]?.score, side: r.handedness[i]?.[0]?.categoryName })), job.t, job.c);
 }
 const next = (v, s) => v.requestVideoFrameCallback ? v.requestVideoFrameCallback((_, meta) => onFrame(v, s, meta)) : requestAnimationFrame(function wait() { if (stream !== s) return; if (v.currentTime !== v.seen) { v.seen = v.currentTime; onFrame(v, s); } else requestAnimationFrame(wait); });

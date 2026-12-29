@@ -118,7 +118,7 @@
     }
     end(s) {
       if (!s || s.done) return; s.done = true;
-      while (this.live[0]?.done) { const q = this.live.shift(); if (q.b) { this.keep(...q.b); const [x, y, u, v] = q.b; this.lay(this.b, q, x, y, u - x, v - y); } if (this.spare.length < 3) this.spare.push(q.cv); }     // dry: becomes part of the ground, in the order in which they began
+      while (this.live[0]?.done) { const q = this.live.shift(); if (q.b) { this.chain = q.chain; this.keep(...q.b); this.chain = 0; const [x, y, u, v] = q.b; this.lay(this.b, q, x, y, u - x, v - y); } if (this.spare.length < 3) this.spare.push(q.cv); }     // dry: becomes part of the ground, in the order in which they began
       if (!this.live.length) this.onDone?.();
     }
     lay(to, s, x, y, w, h) {

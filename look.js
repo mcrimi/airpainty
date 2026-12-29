@@ -7,11 +7,11 @@ export const BAYER = 'float b2(vec2 p){p=floor(p);return fract(p.x*.5+p.y*p.y*.7
 export const PLACE = 'uniform vec2 uSize;uniform vec4 uCrop;uniform float uDpr;vec2 css(){return vec2(gl_FragCoord.x,uSize.y-gl_FragCoord.y)/uDpr;}vec2 cam(vec2 p){vec2 v=(p-uCrop.xy)/uCrop.zw;return vec2(1.-v.x,v.y);}';
 /* The painted back and front. A cut-out standing before the back throws a soft shadow on it; the field under a brush gets a light shade. */
 export const LAYER = `#define TEX texture2D
-varying vec2 vU;uniform sampler2D uInk,uArt,uMap,uSeg;uniform float uHalf,uKid,uFold;uniform vec2 uHov;${PLACE}${GLSL}
+varying vec2 vU;uniform sampler2D uInk,uArt,uMap,uSeg;uniform float uHalf,uKid,uFold;uniform vec2 uHov;uniform sampler2D uHands;uniform float uHandsOn,uGlass;${PLACE}${GLSL}
 void main(){vec2 u=vec2(vU.x,vU.y*.5+uHalf);vec4 l=texture2D(uInk,u);if(uHalf>.1&&l.a<.5)discard;float ink=1.-clamp(l.r/max(l.a,.01),0.,1.);
   vec4 a=texture2D(uArt,u);vec3 c=a.rgb+vec3(1.)*(1.-a.a);
   vec4 z=texture2D(uMap,u);float id=floor(z.r*255.+.5)+floor(z.g*255.+.5)*256.;if(id>.5&&(id==uHov.x||id==uHov.y))c=under(c,css());
-  if(uHalf<.1&&uKid>.5){vec2 q=cam(css()-vec2(15.,17.));if(q.x>0.&&q.x<1.&&q.y>0.&&q.y<1.)c*=1.-.3*smoothstep(.04,.5,texture2D(uSeg,q).g);}
+  if(uHalf<.1&&uKid>.5){vec2 q=cam(css()-vec2(15.,17.));if(q.x>0.&&q.x<1.&&q.y>0.&&q.y<1.)c*=1.-.3*smoothstep(.04,.5,texture2D(uSeg,q).g)*(1.-uGlass*uHandsOn*smoothstep(.2,.6,texture2D(uHands,q).g));}      // glass throws no shadow
   gl_FragColor=vec4(c*(1.-.35*uFold),ink);}`;
 /* The last pass: one sheet of e-paper out of everything. uCell is two css pixels in pixels of the picture, also for the small pictures and for photos. */
 export const POST = `#define TEX texture

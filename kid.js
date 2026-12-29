@@ -1,16 +1,19 @@
 /* Whoever stands before the camera, as a paper cut-out in the picture. (Owner: self) */
 import { PLACE, BAYER } from './look.js';
 import { GLSL } from './skin.js';
-export const KID = `varying vec2 vU;uniform sampler2D uCam,uSeg,uInk;uniform vec4 uFront;uniform float uGain,uDraw,uNear;uniform vec2 uStep;uniform vec3 uPen[2];${PLACE}${BAYER}${GLSL}
-float lum(vec2 u){return dot(texture2D(uCam,u).rgb,vec3(.3,.59,.11));}
-void main(){vec2 u=vec2(1.-vU.x,vU.y);vec2 m=texture2D(uSeg,u).rg;float ink=0.;vec3 c=vec3(1.);
-  if(m.x>.5){c=texture2D(uCam,u).rgb;float l=dot(c,vec3(.3,.59,.11));
-    if(uDraw>.5){vec2 q=uStep*uNear;float a=(l+lum(u+q*vec2(.36,.36))+lum(u+q*vec2(-.36,.36))+lum(u+q*vec2(.36,-.36))+lum(u-q*vec2(.36,.36)))*.2*uGain,b=0.;for(int i=0;i<8;i++){float w=float(i)*.7854;b+=lum(u+q*1.7*vec2(cos(w),sin(w)))+lum(u+q*2.7*vec2(cos(w+.393),sin(w+.393)));}b*=uGain/16.;
-      float d=(b-a)/(b+.12);ink=max(smoothstep(.06,.14,d),(1.-smoothstep(.06,.15,a))*smoothstep(.012,.05,d));c=vec3(mix(.8,1.,smoothstep(.14,.42,b)));}      // a pen line where it is darker than around it; dark hair and clothes only get a light grey, so that they can be coloured
-    else{c=mix(vec3(l),c,1.12)*uGain;c=(c-.5)*1.1+.51;}
-    if(uSkin>.5)c=painted(uCrop.xy+vU*uCrop.zw,u,c,l,uDraw);}
-  else if(m.y>.15)c=vec3(1.);else if(m.y>.085)ink=1.;else discard;
-  for(int i=0;i<2;i++)if(uPen[i].z>0.&&distance(css(),uPen[i].xy)<uPen[i].z*(.72+.28*b8(floor(css()/3.))))discard;
+import { DRAWN, RECALL } from './glass.js';
+export const KID = `varying vec2 vU;uniform sampler2D uInk;uniform vec4 uFront;${PLACE}${BAYER}${GLSL}${DRAWN}${RECALL}
+void main(){vec2 u=vec2(1.-vU.x,vU.y),at=uCrop.xy+vU*uCrop.zw;float ink=0.,l=1.,her=0.,what=0.;vec3 c=vec3(1.);bool known=uHold.x+uHold.z>0.||uGlass>0.;
+  vec2 pad=uHandsOn>.5?texture2D(uHands,u).rg:vec2(0.);float grain=b8(floor(css()/2.));Spot sp;if(known||uSkin>.5)sp=spotAt(at);
+  bool shown=false;if(known){int H=sp.o*2;vec4 z,k;
+    if(uHold[H]>grain&&sp.h.z<mix(1.4,1.03,smoothstep(-6.,-10.,sp.h.y))&&within(sp.rh)>.5){vec2 r=memAt(sp.o,true,sp.rh);k=texture2D(uMemK,r);if(whole(r)&&recall(texture2D(uMem,r),k,c,ink,l,her)){shown=true;if(uSkin>.5&&her>0.){float oth;shares(k,oth,sp);c=mix(c,coat(sp,k,oth,c,l,uDraw,1.,uFade[H]*(1.-smoothstep(1.3,1.55,sp.h.z)),0.),her);}}}      // her head, as it was before the hand came
+    if(!shown&&uGlass>grain&&pad.g>.4){vec2 m=texture2D(uSeg,u).rg;vec4 w=texture2D(uKinds,u);bool cloth=pad.r<.5&&m.x>.5&&(w.w>.5||sp.h.z<1.1);
+      float ax=abs(sp.b.x);bool chest=uFade[H+1]>.5&&sp.b.z<1.14&&sp.b.y<50.&&ax<mix(26.,9.5,smoothstep(33.,41.,sp.b.y));      // on this sheet the shoulders lie at 28 to 38, the neck at 35 to 47
+     
+      if(uHold[H+1]>.5&&chest){vec2 r=memAt(sp.o,false,sp.rb);k=texture2D(uMemK,r);if(whole(r)&&recall(texture2D(uMem,r),k,c,ink,l,her)&&her>.5&&(ax<17.||k.w>.4)){shown=true;if(uSkin>.5){float oth;shares(k,oth,sp);c=coat(sp,k,oth,c,l,uDraw,1.,0.,uFade[H+1]*within(sp.rb));}}}      // and her chest
+      if(!shown&&!cloth&&!(chest&&ax<mix(18.,8.5,smoothstep(30.,37.,sp.b.y))&&m.x>.5)){      // what of her chest has never been seen stays as the camera shows it, with the arm before it: better than a hole in her
+        if(m.x<=.5&&m.y>.085&&m.y<=.15&&b8(floor(css()/1.5))<.5){ink=1.;shown=true;}else discard;}}}
+  if(!shown){what=drawnAt(u,c,ink,l);if(what<.5)discard;if(what>1.5&&uSkin>.5)c=painted(sp,at,u,c,l,uDraw);}
   vec2 f=(css()-vec2(8.,9.)-uFront.xy)/uFront.zw;if(f.x>0.&&f.x<1.&&f.y>0.&&f.y<1.&&texture2D(uInk,vec2(f.x,f.y*.5+.5)).a>.5)c*=.72;
   gl_FragColor=vec4(clamp(c,0.,1.),ink);}`;
-export const uniforms = T => ({});
+export const uniforms = T => ({ uMem: { value: null }, uMemK: { value: null }, uHold: { value: new T.Vector4() }, uGlass: { value: 0 } });

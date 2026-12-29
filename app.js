@@ -27,7 +27,8 @@ const keyOf = (id, who = S.who) => (AirArt.usesName(id) ? id + ':' + who.toLower
 let here = null, saving = 0;
 const keepPainting = () => { clearTimeout(saving); saving = 0; const k = here; if (!k) return Promise.resolve(); if (!easel.used) return shelf.put(k, null); return new Promise(ok => easel.paint.toBlob(b => ok(b && shelf.put(k, b)))); };
 const step = e => { trail.push(e); if (trail.length > 120) trail.shift(); };
-easel.onKeep = () => step('paint'); if (deep && stage.skin) stage.skin.onStep = () => { step('skin'); refresh(); };
+/* k: what made this step; c: the pinch it belongs to. A pinch that went through several shapes is several strokes, but one step back. */
+easel.onKeep = () => step({ k: 'paint', c: easel.chain }); if (deep && stage.skin) stage.skin.onStep = () => { step({ k: 'skin', c: stage.skin.chain }); refresh(); };
 easel.onDone = () => { clearTimeout(saving); saving = setTimeout(keepPainting, 700); refresh(); };
 
 /* ---------- pictures: plain pages, and scenes, which have a back and a front with the child between them ---------- */
@@ -39,7 +40,7 @@ async function openPage(id, quiet) {
   await AirArt.fonts(S.who); if (deep && !glyphs) { glyphs = true; AirStage.fontReady(); } const img = await shelf.get(keyOf(id)); if (n !== turn) return;
   const P = pageOf(id), was = scene, now3 = !!P.scene, same = !quiet && here && was === now3; if (same) soften();
   S.page = id; store.set('at', id); here = null; scene = now3; if (scene) { S.scene = id; store.set('scene', id); stage.low = LOW.has(id); } $('stage').hidden = !scene; $('view').hidden = scene; $('app').classList.toggle('scene', scene);
-  easel.size(scene ? 1600 : W, scene ? 1800 : H); easel.box.length = 1; layout(); rule(); easel.load(img); trail = trail.filter(e => e !== 'paint' && !e.page); here = keyOf(id); img?.close?.(); clearTimeout(saving); saving = 0;
+  easel.size(scene ? 1600 : W, scene ? 1800 : H); easel.box.length = 1; layout(); rule(); easel.load(img); trail = trail.filter(e => e.k !== 'paint' && !e.page); here = keyOf(id); img?.close?.(); clearTimeout(saving); saving = 0;
   if (scene) { if (!there) stage.stand(AirArt.DOLL); dressUp(); if (!same) stage.open(calm); } if (!same && !quiet && !calm) $(scene ? 'stage' : 'view').animate([{ opacity: 0 }, { opacity: 1 }], { duration: 700, easing: 'ease' }); refresh(); film.mark('page', { id });
   $(scene ? 'stage' : 'view').setAttribute('aria-label', 'Picture to color: ' + P.name + '. Drag to paint.');
 }
@@ -93,22 +94,27 @@ function toggleToy(id) { const l = [...S.toys], i = l.indexOf(id); if (i >= 0) l
 function layout() {
   const r = $('app').getBoundingClientRect(); if (!r.width) return; const w = r.width, h = r.height, tall = w / h < 1.12, narrow = w < 900 || h < 560, gap = narrow ? 8 : 14, n = COLORS.length, A = $('app'), set = (id, o) => { for (const k in o) $(id).style[k] = typeof o[k] === 'number' ? o[k] + 'px' : o[k]; }, vars = (id, o) => { for (const k in o) $(id).style.setProperty('--' + k, typeof o[k] === 'number' && k !== 'cols' ? o[k] + 'px' : o[k]); };
   box = { w, h }; dpr = Math.min(2, devicePixelRatio || 1) * thin; A.classList.toggle('narrow', narrow); A.classList.toggle('tight', w < 560 || h < 470); A.classList.toggle('tall', tall);
-  const bh = clampTo(h * .11, 48, 84); vars('app', { bh }); let L, R, T, B, low = 16;
+  const big = clampTo(Math.min(w / 1500, h / 850), 1, 1.5), bh = clampTo(h * .11, 48, 84 * big); vars('app', { bh }); A.style.setProperty('--z', narrow ? 1 : big); let L, R, T, B, low = 16;
   if (tall) {                                                       // everything below the picture
     const cols = w < 1000 ? 6 : 12, rows = n / cols, cell = Math.min(104, (w - 2 * gap) / cols, h * (rows > 1 ? .092 : .11)), th = clampTo(h * .085, 52, 104), foot = rows * cell + th + 3 * gap; L = R = gap; T = bh + 2 * gap; B = foot; low = foot + 12;
     set('bar', { left: gap, right: gap, top: gap }); set('right', { left: gap, right: gap, bottom: gap, top: 'auto', width: 'auto' }); vars('right', { cell, cols }); set('left', { left: gap, right: gap, bottom: rows * cell + 2 * gap, top: 'auto', width: 'auto', gridTemplateColumns: 'repeat(5,minmax(0,1fr))' }); vars('left', { th });
   } else {
-    const rows = n / 2, cell = Math.min(132, (h - 2 * gap) / rows), five = 5, tg = narrow ? 7 : 12, th = Math.min(136, (h - 2 * gap - (five - 1) * tg) / five), tw = clampTo(w * .092, 64, 128); L = tw + 2 * gap; R = 2 * cell + 2 * gap; T = bh + 2 * gap; B = gap;
+    const rows = n / 2, cell = Math.min(Math.max(132, Math.min(h * .135, w * .078)), (h - 2 * gap) / rows), five = 5, tg = narrow ? 7 : 12, th = Math.min(136 * big, (h - 2 * gap - (five - 1) * tg) / five), tw = clampTo(w * .092, 64, 128 * big); L = tw + 2 * gap; R = 2 * cell + 2 * gap; T = bh + 2 * gap; B = gap;
     set('left', { left: gap, right: 'auto', width: tw, top: (h - five * th - (five - 1) * tg) / 2, bottom: 'auto', gridTemplateColumns: '1fr' }); vars('left', { th }); set('right', { right: gap, left: 'auto', width: 2 * cell, top: (h - rows * cell) / 2, bottom: 'auto' }); vars('right', { cell, cols: 2 }); set('bar', { left: L, right: R, top: gap });
   }
   const s = Math.min((w - L - R) / W, (h - T - B) / H), pw = Math.max(80, Math.floor(W * s)), ph = Math.round(pw * .75), x = Math.round(L + (w - L - R - pw) / 2), y = Math.round(T + (tall ? 0 : (h - T - B - ph) / 2)); page = [x, y, pw, ph];
   const open = scene ? tall ? [gap, T, w - 2 * gap, Math.max(80, h - T - B)] : [0, 0, w, h] : null; set('hint', { left: tall ? w / 2 : (L + w - R) / 2, bottom: low, maxWidth: tall ? w - 2 * gap : w - L - R - 16 });
   if (video) { const a = video.videoWidth / video.videoHeight || 16 / 9, z = Math.max(w / a, h) * 1.16; crop = [(w - z * a) / 2, (h - z) / 2, z * a, z]; hands.aspect = a; if (scene && !tall) crop[1] = (h - z) * .15; if (scene && tall) { const c = open[1] + open[3] / 2, k = z * .42; crop[1] = Math.min(0, Math.max(h - z, c - k)); } }       // a little larger than the window, so that a hand at the very edge is still whole for the camera
   if (scene) { stage.foot = tall ? 6 : 40; stage.size({ w, h, dpr, rect: open, crop: crop || [0, 0, 1, 1] }); } coach.size(w, h, Math.min(2, devicePixelRatio || 1)); mid = { L, R, T, B };
-  const bw = Math.min(w - 2 * gap, 1240); set('book', { left: (w - bw) / 2, width: bw, top: gap, height: h - 2 * gap }); set('kinds', tall ? { left: gap, right: gap, bottom: B + 8, top: 'auto', width: 'auto' } : { left: L, top: gap, width: Math.min(430, w - L - R), right: 'auto', bottom: 'auto' }); const mw = Math.min(400, w - 2 * gap); set('more', { right: tall ? gap : R, width: mw, top: T, maxHeight: h - T - gap });
+  bookPlace(); set('kinds', tall ? { left: gap, right: gap, bottom: B + 8, top: 'auto', width: 'auto' } : { left: L, top: gap, width: Math.min(430, w - L - R), right: 'auto', bottom: 'auto' }); const mw = Math.min(400, w - 2 * gap); set('more', { right: tall ? gap : R, width: mw, top: T, maxHeight: h - T - gap });
   if (easel.box.length > 1) drawLines(); if (!$('book').hidden) fitBook(true); spots = null; stale = true;
 }
 let mid = { L: 0, R: 0, T: 0, B: 0 };
+/* Masks and toys are tried on, so that shelf stands beside the child like the door of a wardrobe. Everything else has the window to itself. */
+const aside = () => (kind === 'mask' || kind === 'toy') && scene && box.w / box.h > 1.12 && box.w > 640;
+function bookPlace() {
+  const { w, h } = box, gap = w < 900 || h < 560 ? 8 : 14, side = aside(), bw = side ? clampTo(w * .36, 300, 660) : Math.min(w - 2 * gap, 1240), s = $('book').style; $('book').classList.toggle('side', side); s.left = (side ? w - gap - bw : (w - bw) / 2) + 'px'; s.width = bw + 'px'; s.top = gap + 'px'; s.height = h - 2 * gap + 'px';
+}
 new ResizeObserver(layout).observe($('app'));
 
 /* ---------- buttons, all of them good for a finger in the air ---------- */
@@ -119,7 +125,7 @@ const act = {
   paint() { if (KINDS.some(k => k[0] === S.tool)) kinds($('kinds').hidden); else { act.tool(S.kind); kinds(false); } },
   color(c) { S.color = c; store.set('color', c); if (S.tool === 'eraser' || S.tool === 'sticker') act.tool(S.kind); taught.color ||= now(); refresh(); },
   size(n) { S.size = n; store.set('size', n); refresh(); },
-  undo() { easel.settle(); for (;;) { const e = trail.pop(); if (!e) return refresh(); if (e === 'paint') { if (!easel.undo()) continue; } else if (e === 'skin') { if (!stage.skin?.undo()) continue; } else e(); return refresh(); } },
+  undo() { easel.settle(); stage.skin?.settle(); for (;;) { const e = trail.pop(); if (!e) return refresh(); if (e.k === 'paint') { if (!easel.undo()) continue; } else if (e.k === 'skin') { if (!stage.skin?.undo()) continue; } else e(); if (e.c && trail[trail.length - 1]?.c === e.c) continue; return refresh(); } },
   fresh() {                                                         // a clean page; one undo brings everything back
     const id = S.page, had = stuckOn(id), used = easel.used; if (!used && !had.length) return; soften(); if (used) { easel.clear(); trail.pop(); } if (had.length) { delete S.stuck[id]; keepStuck(); rule(); }
     const e = () => { if (had.length) { S.stuck[id] = had; keepStuck(); } if (S.page !== id) return; if (used) easel.undo(); if (had.length) rule(); }; e.page = true; step(e); refresh(); say('A clean page. Undo brings your painting back.', 3500);
@@ -153,7 +159,7 @@ function kinds(on) { $('kinds').hidden = !on; spots = null; if (on) more(false);
 let theme = 'kpop', filling = 0, kind = 'pages', leaf = 0, items = [], per = 6;
 const TITLE = { pages: 'Pictures', sticker: 'Stickers', mask: 'Dress up', toy: 'Dress up' };
 function book(on, what = kind) {
-  if (on) { more(false); kinds(false); kind = what; leaf = -1; theme = what === 'sticker' && S.sticker ? STICKERS.find(s => s.id === S.sticker).set : pageOf(S.page).set; if (what === 'sticker' && !STICKERS.some(s => s.set === theme)) theme = STICKERS[0].set; $('book').setAttribute('aria-label', TITLE[kind]); $('book').hidden = false; fillShelf(); }
+  if (on) { more(false); kinds(false); kind = what; leaf = -1; theme = what === 'sticker' && S.sticker ? STICKERS.find(s => s.id === S.sticker).set : pageOf(S.page).set; if (what === 'sticker' && !STICKERS.some(s => s.set === theme)) theme = STICKERS[0].set; $('book').setAttribute('aria-label', TITLE[kind]); bookPlace(); $('book').hidden = false; fillShelf(); }
   else { if (!$('book').hidden && $('book').contains(document.activeElement)) $(kind === 'pages' ? 'pagesBtn' : kind === 'sticker' ? 'stickBtn' : 'dressBtn').focus(); $('book').hidden = true; if (renamed) { renamed = false; if (AirArt.usesName(S.page) && here !== keyOf(S.page)) openPage(S.page); else AirArt.fonts(S.who).then(dressUp); } }
   $('app').classList.toggle('away', on); spots = null; film.mark('shelf', { on, what: kind });
 }
@@ -177,14 +183,14 @@ const ICON = { pattern: 'ta-s-shield' };
 function fitBook(dry) {
   const b = $('book'), wide = b.clientWidth - 32, small = $('app').classList.contains('narrow'), aw = small ? 40 : 72, tabs = $('tabs')?.children.length || 1; $('tabs')?.style.setProperty('--tc', kind === 'mask' || kind === 'toy' ? 2 : small ? Math.min(6, Math.max(4, Math.ceil(tabs / (box.w > box.h ? 2 : 3)))) : Math.ceil(tabs / 2));
   const keys = wide > 760 ? 15 : wide > 500 ? 10 : 6; b.style.setProperty('--kc', keys); b.style.setProperty('--kh', clampTo(box.h * .07, 38, 54) + 'px'); $('shelf').style.setProperty('--aw', aw + 'px');
-  const top = $('head').offsetHeight + $('spellBox').offsetHeight + (small ? 40 : 64), w = wide - 2 * aw - 20, h = b.clientHeight - top - 14, g = small ? 8 : 14, cap = small ? 34 : 44, ratio = kind === 'pages' ? .75 : 1, least = Math.min(items.length, $('spellBox').children.length ? 3 : kind === 'pages' ? small ? 4 : 6 : small ? 6 : 10); let best = { t: 0, c: 1, r: 1 };
+  const top = $('head').offsetHeight + $('spellBox').offsetHeight + (small ? 40 : 64), side = b.classList.contains('side'), w = side ? wide : wide - 2 * aw - 20, h = b.clientHeight - top - (side ? aw + 24 : 14), g = small ? 8 : 14, cap = small ? 34 : 44, ratio = kind === 'pages' ? .75 : 1, least = Math.min(items.length, $('spellBox').children.length ? 3 : kind === 'pages' ? small ? 4 : 6 : side ? small ? 4 : 6 : small ? 6 : 10); let best = { t: 0, c: 1, r: 1 };
   for (let c = 1; c <= 7; c++) for (let r = 1; r <= 5; r++) if (c * r >= least) { const t = Math.min((w - (c - 1) * g) / c, ((h - (r - 1) * g) / r - cap) / ratio + 16); if (t > best.t + 2) best = { t, c, r }; }
   per = best.c * best.r; const n = Math.ceil(items.length / per); leaf = clampTo(leaf, Math.min(leaf, 0), n - 1); const s = $('shelf').style; s.setProperty('--gc', best.c); s.setProperty('--tw', Math.max(60, best.t) + 'px'); if (!dry || $('grid')) tiles(n); spots = null;
 }
 const TILES = new WeakMap();
 function tiles(n) {
   if (leaf < 0) return; const s = $('shelf'), key = [kind, theme, leaf, per, S.who, items.length].join(), was = s.key === key; if (was && $('grid')) return; s.key = key;
-  const go = d => () => { leaf += d; s.key = ''; tiles(n); spots = null; }, prev = chip({ cls: 'turn', icon: 'prev', label: 'Back', go: go(-1) }), next = chip({ cls: 'turn', icon: 'next', label: 'More', go: go(1) }), grid = document.createElement('div'); grid.id = 'grid'; grid.className = kind; prev.disabled = leaf <= 0; next.disabled = leaf >= n - 1;
+  const go = d => () => { leaf += d; s.key = ''; tiles(n); spots = null; }, prev = chip({ cls: 'turn', icon: 'prev', label: 'Back', go: go(-1) }), next = chip({ cls: 'turn', icon: 'next', label: 'More', go: go(1) }), grid = document.createElement('div'); grid.id = 'grid'; grid.className = kind; prev.disabled = leaf <= 0; next.disabled = leaf >= n - 1; $('book').classList.toggle('one', n < 2);
   const jobs = []; for (const m of items.slice(leaf * per, leaf * per + per)) {
     const cv = document.createElement('canvas'), b = chip({ text: m.name, go: () => take(m.id) }); cv.width = kind === 'pages' ? 4 : 3; cv.height = 3; b.prepend(cv); b.dataset.piece = m.id; if (m.scene && !deep) { const t = document.createElement('i'); t.className = 'in'; t.innerHTML = svg('child'); t.setAttribute('role', 'img'); t.setAttribute('aria-label', 'You stand in this one'); b.append(t); } press(b, chosen(m.id)); grid.append(b); jobs.push([cv, m.id]);
   }
@@ -193,7 +199,7 @@ function tiles(n) {
 const chosen = id => kind === 'pages' ? id === S.page : kind === 'sticker' ? id === S.sticker && S.tool === 'sticker' : kind === 'mask' ? S.mask === id : S.toys.includes(id);
 function take(id) {
   film.mark('take', { kind, id }); if (kind === 'pages') { book(false); return openPage(id); } if (kind === 'sticker') { S.sticker = id; act.tool('sticker'); return book(false); }
-  if (kind === 'mask') { wear(id); return book(false); } toggleToy(id); for (const b of $('grid')?.children || []) press(b, chosen(b.dataset.piece));
+  if (kind === 'mask') { if (id === 'none' ? S.mask !== 'none' : true) wear(id); if (!aside()) return book(false); } else toggleToy(id); for (const b of $('grid')?.children || []) press(b, chosen(b.dataset.piece));
 }
 async function thumb(cv, id) {
   const w = 480, P = pageOf(id); await AirArt.fonts(S.who); const k = keyOf(id), img = k === here ? easel.paint : await shelf.get(k), c = cv.getContext('2d'); cv.width = w; cv.height = w * .75; c.fillStyle = '#f0efe9'; c.fillRect(0, 0, w, w);
@@ -268,13 +274,16 @@ let spots = null; const HOLD = { pot: 420, left: 620, other: 900, tile: 1800 }; 
 const front = () => ['take', 'shot', 'how', 'book', 'wait'].find(id => !$(id).hidden);      // a card that has the screen to itself
 function chips() {                                                  // what a finger can pick now, with its place and how far around it still counts
   if (spots) return spots; const f = front(), from = f ? [$(f)] : [$('bar'), $('left'), $('right'), $('kinds')], o = $('app').getBoundingClientRect();
-  return spots = from.flatMap(f => [...f.querySelectorAll('.chip')]).filter(b => !b.disabled && !b.dataset.own && b.offsetWidth).map(b => { let x = 0, y = 0, e = b; for (; e && e !== $('app'); e = e.offsetParent) { x += e.offsetLeft - (e.scrollLeft && e !== b ? e.scrollLeft : 0) + (e !== b ? e.clientLeft : 0); y += e.offsetTop - (e.scrollTop && e !== b ? e.scrollTop : 0) + (e !== b ? e.clientTop : 0); } const pot = b.classList.contains('pot'), side = b.parentNode === $('left'); return { b, x, y, w: b.offsetWidth, h: b.offsetHeight, up: !!b.closest('.card'), far: pot ? 26 : 18, hold: +b.dataset.slow || (pot ? HOLD.pot : side ? HOLD.left : b.dataset.piece ? HOLD.tile : HOLD.other) }; });
+  return spots = from.flatMap(f => [...f.querySelectorAll('.chip')]).filter(b => b.offsetWidth).map(b => { let x = 0, y = 0, e = b; for (; e && e !== $('app'); e = e.offsetParent) { x += e.offsetLeft - (e.scrollLeft && e !== b ? e.scrollLeft : 0) + (e !== b ? e.clientLeft : 0); y += e.offsetTop - (e.scrollTop && e !== b ? e.scrollTop : 0) + (e !== b ? e.clientTop : 0); } const pot = b.classList.contains('pot'), side = b.parentNode === $('left'); return { b, dead: b.disabled || !!b.dataset.own, x, y, w: b.offsetWidth, h: b.offsetHeight, up: !!b.closest('.card'), far: pot ? 26 : 18, hold: +b.dataset.slow || (pot ? HOLD.pot : side ? HOLD.left : b.dataset.piece ? HOLD.tile : HOLD.other) }; });
 }
 for (const id of ['more', 'how', 'shot']) $(id).addEventListener('scroll', () => { spots = null; });
 /* The button nearest to the finger. The one it is on already holds it a little, more so while the fingers close, because closing moves the fingertip. */
 function chipAt(x, y, cur, closing) {
-  let best = null, bd = 1e9; for (const s of chips()) { const d = Math.hypot(Math.max(s.x - x, 0, x - s.x - s.w), Math.max(s.y - y, 0, y - s.y - s.h)), k = d - (s.b === cur ? closing ? 46 : 14 : 0) - (s.up ? 4 : 0); if (d < s.far + (s.b === cur && closing ? 34 : 0) && k < bd) { bd = k; best = s; } } return best;
+  const past = (v, m) => v < 0 ? v > -110 ? 2 : v : v > m ? v < m + 110 ? m - 2 : v : v; x = past(x, box.w); y = past(y, box.h);      // a little over the edge of the window still means the button at the edge
+  let best = null, bd = 1e9; for (const s of chips()) if (!s.dead) { const d = Math.hypot(Math.max(s.x - x, 0, x - s.x - s.w), Math.max(s.y - y, 0, y - s.y - s.h)), k = d - (s.b === cur ? closing ? 46 : 14 : 0) - (s.up ? 4 : 0); if (d < s.far + (s.b === cur && closing ? 34 : 0) && k < bd) { bd = k; best = s; } } return best;
 }
+/* On a button, even one that can not be pressed now: nobody means to paint there. */
+const onButton = (x, y) => chips().some(s => x > s.x && y > s.y && x < s.x + s.w && y < s.y + s.h);
 const inCard = (x, y) => ['kinds', 'more', 'book', 'how', 'shot', 'take'].some(id => { const c = $(id); return !c.hidden && x > c.offsetLeft && y > c.offsetTop && x < c.offsetLeft + c.offsetWidth && y < c.offsetTop + c.offsetHeight; });
 const toPage = (x, y) => [(x - page[0]) / page[2] * W, (y - page[1]) / page[3] * H];
 /* Is there something to paint here, and which field is it? only: the picture a stroke has begun in */
@@ -286,44 +295,58 @@ function place(x, y, only) {
 const onMe = (x, y, p) => scene && there && p && p[2] !== 1 && stage.skin?.zone(x, y) || null;
 /* A brush, a mouse or a fingertip takes hold: of a sticker, a toy, a part of a mask, of the child, or it starts a stroke on the picture. o remembers which. */
 function grip(o, x, y) {
-  if (rippling) return false; o.x0 = o.gx = x; o.y0 = o.gy = y; o.t0 = now(); o.far = 0; o.part = null; if (S.tool === 'sticker') return S.sticker ? o.holds = true : false;
+  if (rippling) return false; o.x0 = o.gx = x; o.y0 = o.gy = y; o.t0 = now(); o.far = 0; o.part = null; o.chain = ++pinches; if (S.tool === 'sticker') return S.sticker ? o.holds = true : false;
   if (scene) { const h = stage.hit(x, y); if (h?.toy && h.toy.id !== 'letter' && h.toy.state !== 'held') { o.toy = h.toy; o.was = h.toy.state; o.h = h; h.toy.state = 'held'; h.toy.hx = x; h.toy.hy = y; return true; } if (h?.key) { o.part = h.model; o.key = h.key; tint(h); return true; } }
-  if (!$('kinds').hidden) kinds(false); const p = place(x, y); if (!p) return false; const how = { tool: S.tool, color: S.color, size: S.size, inside: S.inside }, me = onMe(x, y, p); taught.paint ||= now(); taught.last = now(); film.mark('grip', { x: Math.round(x), y: Math.round(y), on: me || (p[2] ? 'front' : 'back'), tool: S.tool, color: S.color });
-  if (me) { const s = stage.skin.begin(how, x, y); if (!s) return false; taught.self ||= now(); o.skin = s; refresh(); return true; }
-  taught.page ||= now(); o.layer = p[2]; const s = easel.begin(how, p[0], p[1]); if (s && !s.grow) o.stroke = s; return !!s;
+  if (!$('kinds').hidden) kinds(false); return dab(o, x, y);
+}
+/* The brush comes down: on the child, or in a field of the picture. */
+let pinches = 0;
+function dab(o, x, y) {
+  const p = place(x, y); if (!p) return false; const how = { tool: S.tool, color: S.color, size: S.size, inside: S.inside }, me = onMe(x, y, p); taught.paint ||= now(); taught.last = now(); film.mark('grip', { x: Math.round(x), y: Math.round(y), on: me || (p[2] ? 'front' : 'back'), tool: S.tool, color: S.color });
+  if (me) { const s = stage.skin.begin(how, x, y); if (!s) return false; taught.self ||= now(); s.chain = o.chain; if (s.s) s.s.chain = o.chain; o.skin = s; refresh(); return true; }
+  taught.page ||= now(); o.layer = p[2]; const s = easel.begin(how, p[0], p[1]); if (s && !s.grow) { o.stroke = s; s.chain = o.chain; } return !!s;
+}
+/* A stroke keeps inside the lines, so a slip over them does no harm. But a brush that stays in the next shape for a moment means that shape: there it goes on painting. The same between the child and the picture. */
+const STAY = { field: 330, child: 650 };
+function hop(o, x, y) {
+  if (S.tool === 'fill' || S.tool === 'sticker') return; const p = place(x, y), me = p && onMe(x, y, p); let on = 0;
+  if (o.skin) on = p && !me ? STAY.child : 0; else if (o.stroke && p) { if (me) on = STAY.child; else if (p[2] !== o.layer) on = STAY.field; else if (o.stroke.id) { const id = easel.aim(p[0], p[1]); on = id && id !== o.stroke.id ? STAY.field : 0; } }
+  if (!on) { o.astray = 0; return; } o.astray ||= now(); if (now() - o.astray < on) return; o.astray = 0; if (o.stroke) easel.end(o.stroke); if (o.skin) stage.skin.end(o.skin); o.stroke = o.skin = null; dab(o, x, y); refresh();
 }
 function pull(o, x, y) {
-  o.gx = x; o.gy = y; o.far = Math.max(o.far || 0, Math.hypot(x - o.x0, y - o.y0));
+  if (o.stroke || o.skin) hop(o, x, y); o.gx = x; o.gy = y; o.far = Math.max(o.far || 0, Math.hypot(x - o.x0, y - o.y0));
   if (o.toy) { if (o.far > 14) { o.toy.hx = x; o.toy.hy = y; } } else if (o.skin) stage.skin.move(o.skin, x, y); else if (o.part) { if (Math.hypot(x - o.x0, y - o.y0) < 16) return; const h = stage.hit(x, y); if (h?.key && (h.model !== o.part || h.key !== o.key) && (!h.toy || h.toy.id === 'letter')) { o.part = h.model; o.key = h.key; o.x0 = x; o.y0 = y; tint(h); } } else if (o.stroke) { const p = place(x, y, o.layer); if (p) easel.move(o.stroke, p[0], p[1]); }
 }
 function letGo(o) {
-  if (o.stroke) easel.end(o.stroke); if (o.skin) { stage.skin.end(o.skin); refresh(); } if (o.holds && !o.lost && !chipAt(o.gx, o.gy)) stickAt(o.gx, o.gy); const q = o.toy; if (q) { if (o.far <= 14 && now() - o.t0 < 900) { q.state = o.was; tint(o.h); } else { q.t = 0; q.home = null; q.state = 'placed'; } } if (o.stroke || o.skin) taught.last = now(); o.stroke = o.skin = o.toy = o.part = o.h = null; o.holds = o.lost = false;
+  if (o.stroke) easel.end(o.stroke); if (o.skin) { stage.skin.end(o.skin); refresh(); } if (o.holds && !o.lost && !chipAt(o.gx, o.gy)) stickAt(o.gx, o.gy); const q = o.toy; if (q) { if (o.far <= 14 && now() - o.t0 < 900) { q.state = o.was; tint(o.h); } else { q.t = 0; q.home = null; q.state = 'placed'; } } if (o.stroke || o.skin) taught.last = now(); o.astray = 0; o.stroke = o.skin = o.toy = o.part = o.h = null; o.holds = o.lost = false;
 }
 const brushes = new Map();
+let wary = -1e9;      // when a hand was lost while it pressed a button
 class Brush {
-  constructor(id) { this.id = id; this.chip = null; this.t = 0; this.vx = this.vy = 0; this.shut = 0; }
+  constructor(id) { this.id = id; this.chip = null; this.t = 0; this.vx = this.vy = 0; this.shut = 0; this.wary = now() - wary < 1500 ? now() + 1500 : 0; }
   aim(b) { if (b === this.chip) return; this.chip?.classList.remove('aim'); this.chip = b; this.t = 0; this.fired = !!b && b === this.did && now() - this.didAt < 1300; b?.classList.add('aim'); }
   fire(how) { const b = this.did = this.chip; this.didAt = now(); this.fired = true; this.t = 0; this.dx = this.x; this.dy = this.y; if (b?.isConnected) { film.mark('press', { what: b.id || b.dataset.color || b.dataset.piece || b.dataset.set || b.textContent, how }); b.click(); taught.press ||= now(); } if (b && !b.isConnected) this.chip = null; }
   get busy() { return !!(this.stroke || this.skin || this.toy || this.part || this.holds); }
   lift(lost) { this.lost = lost; letGo(this); this.wasDown = false; this.taken = false; }
   step(x, y, down, ms) {
-    if (this.x !== undefined) { const k = Math.min(1, ms / 50); this.vx += ((x - this.x) / ms * 1000 - this.vx) * k; this.vy += ((y - this.y) / ms * 1000 - this.vy) * k; } this.x = x; this.y = y; const fresh = down && !this.wasDown; this.wasDown = down; this.down = down;
+    if (this.x !== undefined) { const k = Math.min(1, ms / 50); this.vx += ((x - this.x) / ms * 1000 - this.vx) * k; this.vy += ((y - this.y) / ms * 1000 - this.vy) * k; } this.x = x; this.y = y; let fresh = down && !this.wasDown; this.wasDown = down; this.down = down; if (fresh && now() < this.wary) { this.taken = true; fresh = false; } if (down) this.wary = 0;
     if (!down) { this.taken = false; if (this.busy) letGo(this); }
     if (this.dx !== undefined && Math.hypot(x - this.dx, y - this.dy) > 60) this.dx = undefined;      // what appears under a hand that has just pressed is not what it came for: it has to move first
     const closing = S.way === 'pinch' && (down || this.hand?.gap < .62), at = this.busy || this.taken && !front() && this.t < 0 ? null : chipAt(x, y, this.chip, closing); if (this.chip && !this.chip.isConnected) this.chip = null; this.aim(at?.b || null);
     if (this.chip) { if (down && S.way === 'pinch') { if (fresh && !(this.fired && now() - this.didAt < 450)) this.fire('pinch'); else if (this.taken && !this.fired && this.chip.dataset.color && this.did?.dataset.color) { this.t += ms; if (this.t >= 260) this.fire('slide'); } this.taken = true; }      // still pinching and on to the next pot: that is the colour meant
     else if (!this.fired && this.dx === undefined) { this.t += ms; if (this.t >= at.hold) this.fire('rest'); } }
+    if (fresh && !this.chip && front() === 'book' && aside() && !inCard(x, y) && this.dx === undefined) { book(false); this.taken = true; }      // a pinch beside the wardrobe shuts it
     /* A sticker taken with closed fingers is in the hand at once. */
     if (down && this.taken && S.tool === 'sticker' && S.sticker && !this.chip && !front() && now() - this.didAt < 4000) this.taken = false;
     /* A colour taken with closed fingers is on the brush: it paints as soon as the hand has come to the picture and slows down there. */
     this.calm = down && this.taken && !this.chip && !front() && !inCard(x, y) && this.dx === undefined && this.did?.parentElement === $('right') && Math.hypot(this.vx, this.vy) < 260 ? (this.calm || 0) + ms : 0; if (this.calm > 260) this.taken = false;
-    this.ring = this.chip && !this.fired && !down && this.t > 90 ? Math.min(1, this.t / at.hold) : null; const free = !this.chip && !inCard(x, y) && !front(), p = free ? place(x, y) : null; this.over = p && !onMe(x, y, p) ? easel.aim(p[0], p[1]) : 0;
+    this.ring = this.chip && !this.fired && !down && this.t > 90 ? Math.min(1, this.t / at.hold) : null; const free = !this.chip && !inCard(x, y) && !front() && !(onButton(x, y) && !this.busy), p = free ? place(x, y) : null; this.over = p && !onMe(x, y, p) ? easel.aim(p[0], p[1]) : 0;
     if (down && !this.taken && !this.chip) { if (this.busy) pull(this, x, y); else if (p && !(this.filled && S.tool === 'fill')) { if (grip(this, x, y)) this.filled = S.tool === 'fill'; } }
-    if (!down) this.filled = false; this.behind = down && scene && !!this.stroke && this.layer === 0; this.shut = down && this.taken && !this.chip ? this.shut + ms : 0;
+    if (!down) this.filled = false; this.glass = down && scene && !!(this.stroke || this.skin); this.shut = down && this.taken && !this.chip ? this.shut + ms : 0;
     const g = this.hand?.gap ?? 1, px = scene ? stage.layer(1)[2] / 1600 : page[2] / W;
-    coach.pointer(this.id, { x, y, gap: S.way === 'pinch' ? clampTo((g - AirHands.T.on) / .55, 0, 1) : down ? 0 : 1, down, color: S.color === 'rainbow' ? 'rainbow' : onSheet(S.color), tool: S.tool, over: this.chip ? 'button' : null, ring: this.ring, side: this.hand?.side || 'Right', size: AirPaint.SIZES[S.size] * px, faint: !free && !this.chip });
+    const old = now() - (this.hand?.t ?? 0) > 260; coach.pointer(this.id, { x: clampTo(x, 4, box.w - 4), y: clampTo(y, 4, box.h - 4), gap: S.way === 'pinch' ? clampTo((g - AirHands.T.on) / .55, 0, 1) : down ? 0 : 1, down, color: S.color === 'rainbow' ? 'rainbow' : onSheet(S.color), tool: S.tool, over: this.chip ? 'button' : null, ring: this.ring, side: this.hand?.side || 'Right', size: AirPaint.SIZES[S.size] * px, faint: old || !free && !this.chip });
   }
-  off() { this.lift(true); this.aim(null); coach.pointer(this.id, null); }
+  off() { if (this.wasDown && this.taken) wary = now(); this.lift(true); this.aim(null); coach.pointer(this.id, null); }
 }
 
 /* ---------- mouse, pen and touch ---------- */
@@ -345,8 +368,14 @@ function goodSpot() {
   let best = null, most = 0; for (let j = 0; j < 7; j++) for (let i = 0; i < 9; i++) { const x = mid.L + 70 + (box.w - mid.L - mid.R - 260) * i / 8, y = mid.T + 60 + (box.h - mid.T - mid.B - 170) * j / 6, p = place(x, y); if (!p || onMe(x, y, p) || stage?.personAt?.(x, y)) continue; const id = easel.aim(p[0], p[1]), n = easel.box[id]?.n || 0, q = place(x + 150, y + 24); if (!n || !q || easel.at(q[0], q[1]) !== id) continue; const v = Math.min(n, 9e4) - Math.hypot(x - box.w * .32, y - box.h * .45) * 40; if (v > most || !best) { most = v; best = [x, y]; } }
   return best || [box.w * .34, box.h * .5];
 }
+/* A hint is not a nag: it stays for a while, then it goes, and comes back only once or twice. */
+const turns = {};
+function may(key, t, times = 2, stay = 6000, rest = 30000) {
+  const q = turns[key] ||= { n: 0, end: -1e9 }; if (q.on && (t - q.last > 200 || t - q.from > stay)) { q.on = false; q.end = t; if (q.last - q.from < 1200) q.n--; }      // one that was cut off at once has not been seen
+  if (!q.on) { if (q.n >= times || t - q.end < rest) return false; q.on = true; q.n++; q.from = t; } q.last = t; return true;
+}
 function guide(t) {
-  let s = '', g = null; const soon = waitingForMe() && !asking; $('load').hidden = !soon; const pinch = S.way === 'pinch', quiet = !!easel.live.length || [...brushes.values()].some(b => b.busy) || fingers.size > 0, hand = [...brushes.values()][0]; if (scene && there && !stage.people) nobody ||= t; else nobody = 0; if (brushes.size) firstHand ||= t; begun ||= t;
+  let s = '', g = null; const soon = waitingForMe() && !asking; $('load').hidden = !soon; const pinch = S.way === 'pinch', quiet = !!easel.live.length || [...brushes.values()].some(b => b.busy) || fingers.size > 0, hand = [...brushes.values()][0], idle = t - taught.last > 3500; if (scene && there && !stage.people) nobody ||= t; else nobody = 0; if (brushes.size) firstHand ||= t; begun ||= t;
   const me = scene && there && stage.skin && stage.faces.length; const color = S.color === 'rainbow' ? onSheet('#ee86b4') : onSheet(S.color), at = (key, make) => held?.key === key ? held.at : (held = { key, at: make() }).at;
   if (still || busySave || front() || !$('kinds').hidden || !$('more').hidden) s = note && t < note.till ? note.text : '';
   else if (note && t < note.till) s = note.text;
@@ -356,15 +385,15 @@ function guide(t) {
   else if (stream && tracker) {
     if (stage?.faces[0]?.near > 1.6) close ||= t; else close = 0; if (close && t - close > 2500) { s = 'Take a step back'; g = { do: 'back', at: [mid.L + 150, box.h * .5] }; }
     else if (t - lastHand > (taught.paint ? 9000 : 2000)) { s = 'Hold up your hand'; if (!taught.paint || t - lastHand > 20000) g = { do: 'raise', at: [mid.L + 150, box.h * .52] }; }
-    else if (hand?.shut > 1600 && !quiet) { s = 'Open your fingers, then pinch'; g = { do: 'pinch', at: [clampTo(hand.x + 150, mid.L + 90, box.w - mid.R - 90), clampTo(hand.y, mid.T + 90, box.h - 170)] }; }
+    else if (!quiet && (hand?.shut > 1600 || hand?.hand?.shy && t - hand.hand.shy > 2200 && t - taught.last > 6000) && may('open', t, 3, 5000, 12000)) { s = 'Open your fingers, then pinch'; g = { do: 'pinch', at: [clampTo(hand.x + 150, mid.L + 90, box.w - mid.R - 90), clampTo(hand.y, mid.T + 90, box.h - 170)] }; }
     else if (quiet) held = null;
     else if (!taught.paint && me && t - firstHand > 1500) { s = pinch ? 'Pinch and paint yourself' : 'Point and paint yourself'; g = { do: 'self', at: [mid.L + 150, box.h * .5] }; }
     else if (!taught.paint && t - firstHand > 1500) { s = pinch ? 'Pinch and move to paint' : 'Point and move to paint'; const p = at('paint', goodSpot); g = { do: 'paint', at: p, to: [p[0] + 150, p[1] + 24] }; }
-    else if (taught.paint && !taught.color && t - taught.paint > 7000) { s = 'Pinch a color'; const b = [...$('right').children].find(b => b.dataset.color !== S.color && b.offsetTop > box.h * .2) || $('right').firstChild, c = chips().find(c => c.b === b); if (c) g = { do: 'pick', at: [c.x + c.w / 2, c.y + c.h / 2], color: b.dataset.color === 'rainbow' ? 'rainbow' : onSheet(b.dataset.color) }; }
-    else if (me && taught.color && !taught.self && t - taught.color > 6000) { s = 'Paint yourself too'; g = { do: 'self', at: [mid.L + 150, box.h * .5] }; }
-    else if (taught.self && taught.color && !taught.page && t - Math.max(taught.self, taught.color) > 12000) { s = 'Now paint what is around you'; const p = at('page', goodSpot); g = { do: 'paint', at: p, to: [p[0] + 150, p[1] + 24] }; }
+    else if (taught.paint && !taught.color && t - taught.paint > 9000 && idle && may('color', t)) { s = 'Pinch a color'; const b = [...$('right').children].find(b => b.dataset.color !== S.color && b.offsetTop > box.h * .2) || $('right').firstChild, c = chips().find(c => c.b === b); if (c) g = { do: 'pick', at: [c.x + c.w / 2, c.y + c.h / 2], color: b.dataset.color === 'rainbow' ? 'rainbow' : onSheet(b.dataset.color) }; }
+    else if (me && taught.color && !taught.self && t - taught.color > 6000 && idle && may('self', t)) { s = 'Paint yourself too'; g = { do: 'self', at: [mid.L + 150, box.h * .5] }; }
+    else if (taught.self && taught.color && !taught.page && t - Math.max(taught.self, taught.color) > 12000 && idle && may('page', t)) { s = 'Now paint what is around you'; const p = at('page', goodSpot); g = { do: 'paint', at: p, to: [p[0] + 150, p[1] + 24] }; }
     else if (S.tool === 'sticker' && !taught.sticker) { s = pinch ? 'Pinch, then let go to stick it' : 'Point where it should go'; g = { do: 'place', at: at('place', goodSpot) }; }
-    else if (taught.last && t - taught.last > 25000 && hand && Math.hypot(hand.vx, hand.vy) < 900) { s = pinch ? 'Pinch to paint' : 'Point to paint'; const p = at('again', goodSpot); g = { do: 'paint', at: p, to: [p[0] + 150, p[1] + 24] }; }
+    else if (taught.last && t - taught.last > 25000 && hand && may('again', t, 9, 8000, 40000)) { s = pinch ? 'Pinch to paint' : 'Point to paint'; const p = at('again', goodSpot); g = { do: 'paint', at: p, to: [p[0] + 150, p[1] + 24] }; }
   } else if (!stream && !taught.paint && t - begun > 1200) s = 'Drag to paint'; else if (!stream && S.tool === 'sticker' && !taught.sticker) s = 'Put it where you like';
   if (g) coach.show({ color, size: clampTo(Math.min(box.h * .27, box.w * .3), 110, 220), to: null, ...g }); else coach.hide(); if (guide.s !== s) { guide.s = s; $('hintText').textContent = s; film.mark('hint', { s }); } $('hint').hidden = !s;
 }
@@ -385,22 +414,25 @@ $('waitGo').onclick = () => lobby.skip();
 
 /* ---------- every refresh of the screen ---------- */
 function flat(c, x, y, w, h) { c.fillStyle = '#ecebe2'; c.fillRect(x, y, w, h); c.drawImage(easel.paint, x, y, w, h); c.globalCompositeOperation = 'multiply'; c.drawImage(AirArt.render(S.page, S.who, Math.min(2400, w)), x, y, w, h); c.globalCompositeOperation = 'source-over'; }
-let last = 0, plain = null, camNew = false, slow = 0, odd = false, hushed = 0;
+let last = 0, plain = null, camNew = false, slow = 0, odd = false, hushed = 0, worked = -1e9, pace = 0, trial = null;
 function frame(t) {
   requestAnimationFrame(frame); const ms = Math.max(1, Math.min(80, t - last || 16)), gap = t - last; last = t; if ($('app').hidden || !here) return;
   hands.sweep(now()); const q = [0, 0], over = [];
   for (const h of hands.list) { let b = brushes.get(h.id); if (!b) brushes.set(h.id, b = new Brush(h.id)); b.hand = h; if (crop) { h.m.at(now(), q); b.step(crop[0] + q[0] * crop[3], crop[1] + q[1] * crop[3], h.down && !still, clampTo(gap, 1, 250));      // resting takes as long on a slow computer as on a fast one
-  } if (b.over && (S.tool === 'fill' || easel.box[b.over]?.n < 2e5)) over.push(b.over); }      // a whole sky that turns grey under a passing hand is more worry than help
+  } if (b.over && S.tool === 'fill' && !b.busy) over.push(b.over); }      // only the bucket needs to show its field; under a brush the grey would spoil the colours
   for (const [id, b] of brushes) if (b.hand.gone) { b.off(); brushes.delete(id); }
-  if (hover && !fingers.size && !hands.list.length) { const p = place(...hover); if (p && !onMe(...hover, p)) over.push(easel.aim(p[0], p[1])); }
+  if (hover && S.tool === 'fill' && !fingers.size && !hands.list.length) { const p = place(...hover); if (p && !onMe(...hover, p)) over.push(easel.aim(p[0], p[1])); }
   easel.tick(ms); ripple?.(); if (flash) { flash = Math.max(0, flash - ms / 900); stale = true; }
   /* The buttons step back while a hand is painting, so that the picture has the room to itself. */
-  const works = [...brushes.values()].some(b => b.busy) || fingers.size > 0; hushed = clampTo(hushed + (works ? ms : -ms * 1.4), 0, 700); $('app').classList.toggle('quiet', hushed > 260);
+  const works = [...brushes.values()].some(b => b.busy) || fingers.size > 0; if (works) worked = t; const near = !works && [...brushes.values()].some(b => b.chip || mid.L > 60 && (b.x < mid.L + 70 || b.x > box.w - mid.R - 70) || b.y < mid.T + 30 || b.y > box.h - mid.B - (mid.B > 60 ? 50 : -999)); hushed = clampTo(hushed + (works ? ms : near ? -ms * 3 : t - worked < 1500 ? 0 : -ms * 1.4), 0, 700); $('app').classList.toggle('quiet', hushed > 260);      // between two strokes they stay back, but come at once to a hand that goes there
   const b = S.tool === 'sticker' ? [...brushes.values()].find(b => !b.chip && !front()) : null, f = fingers.size ? [...fingers.values()][0] : null; ghost(b ? [b.x, b.y] : f?.holds ? [f.gx, f.gy] : !hands.list.length ? hover : null, b?.holds || f?.holds);
   if (scene) {
     odd = !odd; if (easel.dirty && (odd || !easel.live.length)) { stage.put('art', easel.paint); easel.dirty = false; }
     stage.pointers = still ? [] : [...brushes.values()]; stage.hov = still ? [] : over; stage.flash = flash; stage.busy = works; const hidden = lobby.state === 'on' && now() - lobby.since > 600; if (!hidden || (lobby.n = (lobby.n || 0) + 1) % 6 === 0) stage.draw(ms / 1000, 2);      // nobody sees it behind the wait, and the trackers need the machine
-    if (gap < 400 && lobby.state !== 'on') slow += ((gap > 27 ? 1 : 0) - slow) * .02; if (slow > .7 && thin > .7 && !document.hidden) { thin *= .8; slow = .2; layout(); film.mark('coarser', { thin }); }        // a slow graphics chip gets a coarser picture, not a slower one
+    /* A slow graphics chip gets a coarser picture, not a slower one. If that does not help, the browser itself keeps to 30 pictures a second, as it does to save the battery: then the fine picture comes back for good. */
+    if (gap < 400 && lobby.state !== 'on' && !document.hidden) { slow += ((gap > 27 ? 1 : 0) - slow) * .02; pace += (gap - pace) * (pace ? .02 : 1);
+      if (trial) { if ((trial.t += gap) > 5000) { if (pace > trial.pace * .88) { thin = trial.thin; trial.no = true; layout(); film.mark('fine again', { thin, gap: Math.round(pace) }); } trial = trial.no ? { done: true, t: -1e12 } : null; slow = .2; } }
+      else if (slow > .7 && thin > .7) { trial = { thin, pace, t: 0 }; thin *= .8; layout(); film.mark('coarser', { thin, gap: Math.round(pace) }); } }
   } else drawPanel(over);
   lobby.step(now(), ms); guide(now()); if (coach.busy !== false) coach.tick(now(), ms); if (!$('how').hidden) playCards($('how'), t); film.frame(t, gap, now() - t);
 }

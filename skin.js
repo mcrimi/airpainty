@@ -6,8 +6,9 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, k) => a + 
 const HUES = ['#e2473b', '#f08a2c', '#f5cb3a', '#58b058', '#2fa7a4', '#3f7fd6', '#7a55c7', '#e268a8'];
 /* C, R: middle and radii of the egg a sheet is wrapped round, in cm of the face model (its origin sits inside the head, between the cheeks) and of the chest (origin between the shoulder joints, 32 apart).
    The egg of the head was fitted to the face model: painted spots miss the skin by 4 mm on average when the head turns by 25 degrees. unit: dots of the sheet in a cm. */
-const SHEETS = { head: { C: v3(0, 0, -11), R: v3(10.5, 14.5, 17), w: 672, h: 928, unit: 18 }, body: { C: v3(0, -20, 0), R: v3(24, 34, 11), w: 768, h: 984, unit: 12 } }, ZONES = ['head', 'body'], KINDS = ['hair', 'skin', 'face', 'clothes', 'other'];
+export const SHEETS = { head: { C: v3(0, 0, -11), R: v3(10.5, 14.5, 17), w: 672, h: 928, unit: 18 }, body: { C: v3(0, -20, 0), R: v3(24, 34, 11), w: 768, h: 984, unit: 12 } }, ZONES = ['head', 'body'], KINDS = ['hair', 'skin', 'face', 'clothes', 'other'];
 const EDGE = .95, STEEP = 1 / Math.sqrt(1 - EDGE * EDGE), OVER = .65, RUB = 8, STEPS = 30, KEEP = 1200;
+export const WRAP = { edge: EDGE, steep: STEEP, over: OVER, asin: Math.asin(EDGE) };
 export const GLSL = `uniform sampler2D uKinds,uPaint0,uPaint1,uPaint2,uPaint3,uRub;uniform mat4 uTo[4];uniform vec4 uThen[4],uWho[2],uTint[10],uArm[4],uTip[2];uniform float uTone[10],uArmR,uArmOf,uSkin,uLate,uFade[4];uniform vec3 uRay,uHues[8];uniform sampler2D uHands;uniform float uHandsOn;
 const vec2 SH=vec2(${SHEETS.head.unit / SHEETS.head.w},${SHEETS.head.unit / SHEETS.head.h}),SB=vec2(${SHEETS.body.unit / SHEETS.body.w},${SHEETS.body.unit / SHEETS.body.h}),RH=vec2(${SHEETS.head.R.x.toFixed(1)},${SHEETS.head.R.y.toFixed(1)}),RB=vec2(${SHEETS.body.R.x.toFixed(1)},${SHEETS.body.R.y.toFixed(1)});
 /* where a line of sight meets the egg: xy in cm on its sheet, z how far from the middle of the egg, 1 at its rim. Past the rim it goes on round the back, ever more slowly. */
@@ -18,27 +19,35 @@ vec3 dye(vec3 pig,float s){return s<1.?pig*mix(.16,1.,smoothstep(.1,.6,s)):mix(p
 float within(vec2 r){vec2 q=abs(r-.5);return 1.-smoothstep(.485,.498,max(q.x,q.y));}      // past its rim a sheet has nothing
 vec3 pigment(vec4 t,float at){if(t.r>=0.)return t.rgb;at=mod(at,8.);int i=int(at);return mix(uHues[i],uHues[(i+1)%8],fract(at));}
 float limb(vec2 p,vec4 l){vec2 a=p-l.xy,b=l.zw-l.xy;return length(a-b*clamp(dot(a,b)/max(dot(b,b),1.),0.,1.));}
-/* at: css pixels; u: place in the camera picture; c: her colour so far; l: brightness of the camera picture there */
-vec3 painted(vec2 at,vec2 u,vec3 c,float l,float drawn){
-  vec2 far=vec2(9.);for(int i=0;i<2;i++)if(float(i)<uSkin){vec4 w=uWho[i];far[i]=abs(at.x-mix(w.x,w.z,clamp((at.y-w.y)/(w.w*22.),0.,1.)))/w.w;}
-  int o=uSkin>1.5&&far.y<far.x?1:0,H=o*2,B=H+1;vec3 d=vec3((at.x-uRay.x)*uRay.z,(uRay.y-at.y)*uRay.z,-1.),h=wrap(uTo[H],d,RH),b=wrap(uTo[B],d,RB);
-  vec4 k=texture2D(uKinds,u),q=h.z<1.05?uThen[H]:uThen[B];float all=dot(k,vec4(1.));
-  if(uLate>.5)for(int i=0;i<4;i++){vec4 w=uWho[o];vec2 a=vec2(mix(at.x,mix(w.x,w.z,clamp((at.y-w.y)/(w.w*22.),0.,1.)),float(i)*.12),at.y),e=vec2(q.x*a.x-q.y*a.y,q.y*a.x+q.x*a.y)+q.zw;k=texture2D(uKinds,vec2(1.-(e.x-uCrop.x)/uCrop.z,(e.y-uCrop.y)/uCrop.w));all=dot(k,vec4(1.));if(all>.5)break;}      // nobody was there then: what is a little further in goes on to here
-  float oth=min(min(k.x,k.y),min(k.z,k.w));k-=oth;oth*=4.;
-  if(all<.12){k=length(vec2(h.x/7.,(h.y+1.)/9.))<1.?vec4(0.,0.,1.,0.):h.z<.95?vec4(1.,0.,0.,0.):b.y>17.&&abs(b.x)<7.?vec4(0.,1.,0.,0.):vec4(0.,0.,0.,1.);oth=0.;all=1.;}      // nothing known: go by the shape of a person
-  k=smoothstep(.2,.8,k/all);oth=smoothstep(.2,.8,oth/all);all=max(dot(k,vec4(1.))+oth,.01);k/=all;oth/=all;
+/* Which of the two people a place belongs to, and where it lies on their two sheets. at: css pixels */
+struct Spot{int o;vec3 h,b;vec2 rh,rb;};
+Spot spotAt(vec2 at){Spot s;vec2 far=vec2(9.);for(int i=0;i<2;i++)if(uWho[i].x>-1e4){vec4 w=uWho[i];far[i]=abs(at.x-mix(w.x,w.z,clamp((at.y-w.y)/(w.w*22.),0.,1.)))/w.w;}
+  s.o=far.y<far.x?1:0;vec3 d=vec3((at.x-uRay.x)*uRay.z,(uRay.y-at.y)*uRay.z,-1.);s.h=wrap(uTo[s.o*2],d,RH);s.b=wrap(uTo[s.o*2+1],d,RB);s.rh=.5+vec2(s.h.x,-s.h.y)*SH;s.rb=.5+vec2(s.b.x,-s.b.y)*SB;return s;}
+/* Shares of hair, skin, face and clothes, and of anything else, out of what the network said about a place. */
+void shares(inout vec4 k,out float oth,Spot q){float all=dot(k,vec4(1.));oth=min(min(k.x,k.y),min(k.z,k.w));k-=oth;oth*=4.;
+  if(all<.12){k=length(vec2(q.h.x/7.,(q.h.y+1.)/9.))<1.?vec4(0.,0.,1.,0.):q.h.z<.95?vec4(1.,0.,0.,0.):q.b.y>17.&&abs(q.b.x)<7.?vec4(0.,1.,0.,0.):vec4(0.,0.,0.,1.);oth=0.;all=1.;}      // nothing known: go by the shape of a person
+  k=smoothstep(.2,.8,k/all);oth=smoothstep(.2,.8,oth/all);all=max(dot(k,vec4(1.))+oth,.01);k/=all;oth/=all;}
+/* Dye and paint on her. c: her colour so far; l: brightness of the camera picture there; front: 0 where a hand is; onH, onB: how much of the paint of the two sheets lies here */
+vec3 coat(Spot q,vec4 k,float oth,vec3 c,float l,float drawn,float front,float onH,float onB){int o=q.o;vec3 h=q.h,b=q.b;
   float ref=k.x*uTone[o*5]+k.y*uTone[o*5+1]+k.z*uTone[o*5+2]+k.w*uTone[o*5+3]+oth*uTone[o*5+4],s=drawn>.5?1.:(l+.07)/(ref+.07);vec3 base=drawn>.5?mix(vec3(1.),c,.3):vec3(1.);
-  vec2 rh=.5+vec2(h.x,-h.y)*SH,rb=.5+vec2(b.x,-b.y)*SB;vec4 rub=texture2D(uRub,rh),rub2=texture2D(uRub,rb);float keepH=1.-smoothstep(.35,.65,o>0?rub.b:rub.r),keepB=1.-smoothstep(.35,.65,o>0?rub2.a:rub2.g);
-  float front=1.-uHandsOn*smoothstep(.3,.7,texture2D(uHands,u).r);vec4 w=vec4(k.x*front,k.y,k.z*front,k.w);vec3 z=vec3(0.);float sum=0.;for(int i=0;i<5;i++){vec4 t=uTint[o*5+i];bool top=i==0||i==2||i==4;float a=(i<4?w[i]:oth)*t.a*(i==0?(h.z<1.1?keepH:keepB):top?keepH:keepB);if(a>.003){z+=pigment(t,top?(h.x*.5+h.y)*.22:(b.x*.4+b.y)*.14)*a;sum+=a;}}
+  vec4 rub=texture2D(uRub,q.rh),rub2=texture2D(uRub,q.rb);float keepH=1.-smoothstep(.35,.65,o>0?rub.b:rub.r),keepB=1.-smoothstep(.35,.65,o>0?rub2.a:rub2.g);
+  vec4 w=vec4(k.x*front,k.y,k.z*front,k.w);vec3 z=vec3(0.);float sum=0.;for(int i=0;i<5;i++){vec4 t=uTint[o*5+i];bool top=i==0||i==2||i==4;float a=(i<4?w[i]:oth)*t.a*(i==0?(h.z<1.1?keepH:keepB):top?keepH:keepB);if(a>.003){z+=pigment(t,top?(h.x*.5+h.y)*.22:(b.x*.4+b.y)*.14)*a;sum+=a;}}
   if(sum>.003)c=mix(c,dye(z/sum,s)*base,min(1.,sum));
-  float hnd=uHandsOn*smoothstep(.3,.7,texture2D(uHands,u).r),mine=clamp(k.x+k.z+max(oth*(1.-smoothstep(1.,1.2,h.z)),k.y*uHandsOn*(1.-smoothstep(.92,1.02,h.z))),0.,1.)*(1.-smoothstep(1.3,1.55,h.z));      // near her hand the face is often taken for skin of the hand: where the hand is not, it is still her face
+  vec4 pb=o>0?texture2D(uPaint3,q.rb):texture2D(uPaint1,q.rb),ph=o>0?texture2D(uPaint2,q.rh):texture2D(uPaint0,q.rh);
+  if(pb.a*onB>.004)c=mix(c,dye(pb.rgb/pb.a,s)*base,min(1.,pb.a*1.04)*onB);
+  if(ph.a*onH>.004)c=mix(c,dye(ph.rgb/ph.a,s)*base,min(1.,ph.a*1.04)*onH);
+  return c;}
+/* The paint on what the camera shows now. u: place in the camera picture */
+vec3 painted(Spot sp,vec2 at,vec2 u,vec3 c,float l,float drawn){
+  int o=sp.o,H=o*2,B=H+1;vec3 h=sp.h,b=sp.b;vec2 rh=sp.rh,rb=sp.rb;
+  vec4 k=texture2D(uKinds,u),q=h.z<1.05?uThen[H]:uThen[B];
+  if(uLate>.5)for(int i=0;i<4;i++){vec4 w=uWho[o];vec2 a=vec2(mix(at.x,mix(w.x,w.z,clamp((at.y-w.y)/(w.w*22.),0.,1.)),float(i)*.12),at.y),e=vec2(q.x*a.x-q.y*a.y,q.y*a.x+q.x*a.y)+q.zw;k=texture2D(uKinds,vec2(1.-(e.x-uCrop.x)/uCrop.z,(e.y-uCrop.y)/uCrop.w));if(dot(k,vec4(1.))>.5)break;}      // nobody was there then: what is a little further in goes on to here
+  float oth;shares(k,oth,sp);
+  float hnd=uHandsOn*smoothstep(.3,.7,texture2D(uHands,u).r),front=1.-hnd,mine=clamp(k.x+k.z+max(oth*(1.-smoothstep(1.,1.2,h.z)),k.y*uHandsOn*(1.-smoothstep(.92,1.02,h.z))),0.,1.)*(1.-smoothstep(1.3,1.55,h.z));      // near her hand the face is often taken for skin of the hand: where the hand is not, it is still her face
   float tip=0.;for(int i=0;i<2;i++)if(uTip[i].z>0.)tip=max(tip,1.-smoothstep(.55,1.,distance(at,uTip[i].xy)/uTip[i].z));      // round the brush itself wet paint shows on her finger too
   float arm=1.,hand=1.;if(float(o)==uArmOf)for(int i=0;i<4;i++)if(uArm[i].x>-1e4){float a=smoothstep(.8,1.15,limb(at,uArm[i])/uArmR);if(i<2)arm=min(arm,a);else hand=min(hand,a);}      // a sleeve before the chest, and hands before the neck
   float nape=smoothstep(12.,17.,b.y)*(1.-smoothstep(8.,11.,abs(b.x)))*hand,onB=clamp(k.w*arm+k.x+k.y*nape,0.,1.)*(1.-hnd)*uFade[B],onH=mine*(1.-hnd)*uFade[H];onB=max(onB,tip*uFade[B])*within(rb);onH=max(onH,tip*uFade[H])*within(rh);
-  vec4 pb=o>0?texture2D(uPaint3,rb):texture2D(uPaint1,rb),ph=o>0?texture2D(uPaint2,rh):texture2D(uPaint0,rh);
-  if(pb.a*onB>.004)c=mix(c,dye(pb.rgb/pb.a,s)*base,min(1.,pb.a*1.04)*onB);
-  if(ph.a*onH>.004)c=mix(c,dye(ph.rgb/ph.a,s)*base,min(1.,ph.a*1.04)*onH);
-  return c;}`;
+  return coat(sp,k,oth,c,l,drawn,front,onH,onB);}`;
 
 /* A place, a direction and a size that are seen again and again with some shaking: calm at rest, at once when it really moves. */
 class Anchor {
@@ -54,12 +63,12 @@ class Anchor {
 export class Skin {
   constructor(stage) {
     this.stage = stage; this.log = []; this.strokes = []; this.late = false; this.odd = false; this.gw = Math.ceil(Math.max(SHEETS.head.w, SHEETS.body.w) / RUB); this.gh = Math.ceil(Math.max(SHEETS.head.h, SHEETS.body.h) / RUB); this.rub = new Uint8Array(this.gw * this.gh * 4);
-    this.who = [0, 1].map(i => ({ i, head: new Anchor(), body: new Anchor(), easel: {}, tint: {}, tone: [.25, .55, .55, .4, .4], mem: {}, below: v3(0, -20, 0), wide: .88, posed: -1e9 }));
+    this.who = [0, 1].map(i => ({ i, head: new Anchor(), body: new Anchor(), easel: {}, tint: {}, tone: [.25, .55, .55, .4, .4], mem: {}, below: v3(0, -20, 0), wide: .88, posed: -1e9, known: [0, 0], faced: -1e9, covered: -1e9, since: 9, veil: 0 })); this.sheets = this.who.flatMap(p => [p.head, p.body]);
   }
   /* what the shader needs; made together with the material of the child */
   uniforms() {
     const blank = new T.DataTexture(new Uint8Array(4), 1, 1); blank.needsUpdate = true; const f = [0, 1, 2, 3], rub = new T.DataTexture(this.rub, this.gw, this.gh); rub.minFilter = rub.magFilter = T.LinearFilter; rub.needsUpdate = true;
-    const pad = this.pad = Object.assign(document.createElement('canvas'), { width: 192, height: 108 }); this.palm = new T.CanvasTexture(pad); this.palm.flipY = false; this.palm.generateMipmaps = false; this.palm.minFilter = this.palm.magFilter = T.LinearFilter;
+    const pad = this.pad = Object.assign(document.createElement('canvas'), { width: 256, height: 144 }); this.palm = new T.CanvasTexture(pad); this.palm.flipY = false; this.palm.generateMipmaps = false; this.palm.minFilter = this.palm.magFilter = T.LinearFilter;
     this.kinds = new T.DataTexture(new Uint8Array(4), 1, 1); this.kinds.minFilter = this.kinds.magFilter = T.LinearFilter; this.kinds.needsUpdate = true;
     return this.u = { uKinds: { value: this.kinds }, ...Object.fromEntries(f.map(i => ['uPaint' + i, { value: blank }])), uRub: { value: rub }, uHands: { value: this.palm }, uHandsOn: { value: 0 }, uTo: { value: f.map(() => new T.Matrix4()) }, uThen: { value: f.map(() => new T.Vector4(1, 0, 0, 0)) }, uWho: { value: [new T.Vector4(), new T.Vector4()] }, uTint: { value: Array.from({ length: 10 }, () => new T.Vector4()) },
       uTone: { value: Array(10).fill(.4) }, uArm: { value: f.map(() => new T.Vector4(-1e5, 0, 0, 0)) }, uArmR: { value: 1 }, uArmOf: { value: 0 }, uTip: { value: [new T.Vector4(), new T.Vector4()] }, uSkin: { value: 0 }, uLate: { value: 0 }, uFade: { value: [0, 0, 0, 0] }, uRay: { value: new T.Vector3(640, 360, .001) }, uHues: { value: HUES.map(h => v3(...rgb(h))) } };
@@ -70,8 +79,9 @@ export class Skin {
     this.wall = performance.now(); const t = this.t = x.t ?? this.wall, live = p => t - p.head.t < KEEP, used = new Set(), m4 = new T.Matrix4(), list = faces.slice(0, 2).map(f => { const p = v3(0, 0, 0), q = new T.Quaternion(), k = v3(1, 1, 1); m4.fromArray(f.m).decompose(p, q, k); return { p, q, k: (k.x + k.y + k.z) / 3 }; }).filter((f, i, all) => !all.slice(0, i).some(g => g.p.distanceTo(f.p) < 9 * g.k));      // one face reported twice
     const free = [...list]; const here = this.who.filter(live); for (const p of here) { const f = free.sort((a, b) => a.p.distanceTo(p.head.p) - b.p.distanceTo(p.head.p))[0]; if (f && (f.p.distanceTo(p.head.p) < 16 || here.length === 1 && list.length === 1)) { free.shift(); used.add(p); this.face(p, f, t); } }
     if (free.length && here.length) { this.extra = (this.extra || 0) + 1; if (this.extra < 8) free.length = 0; } else this.extra = 0;      // a second child is believed after a moment, a ghost never lasts so long
-    for (const f of free) { const p = this.who.filter(p => !used.has(p) && !live(p)).sort((a, b) => this.owns(b) - this.owns(a) || a.head.p.distanceTo(f.p) - b.head.p.distanceTo(f.p) || a.i - b.i)[0]; if (p) { used.add(p); p.head.t = -1e9; if (t - p.body.t > KEEP) p.body.t = -1e9; this.face(p, f, t); } }
+    for (const f of free) { const p = this.who.filter(p => !used.has(p) && !live(p)).sort((a, b) => this.owns(b) - this.owns(a) || a.head.p.distanceTo(f.p) - b.head.p.distanceTo(f.p) || a.i - b.i)[0]; if (p) { used.add(p); if (t - p.faced > 6000) { p.known = [0, 0]; p.since = 9; p.covered = -1e9; } p.head.t = -1e9; if (t - p.body.t > KEEP) p.body.t = -1e9; this.face(p, f, t); } }
     if (x.body !== undefined) this.pose(x.body, t, used);
+    for (const p of this.who) if (!used.has(p) && p.known[0] > 2 && this.hidden(p) && t - p.faced < 5000 && t - p.head.t < 5000) p.head.t = t;      // a hand hides the face from the network as well: the head is still there
     for (const p of this.who) { if (live(p)) p.head.set(SHEETS.head, t); if (t - p.posed > 600 && live(p)) { const h = p.head; p.body.see(v3(p.below.x, p.below.y, 0).multiplyScalar(h.k).add(h.p).setZ(-50), new T.Quaternion(), h.k * p.wide, t, .3); } if (t - p.body.t < KEEP) p.body.set(SHEETS.body, t); }
     if (x.kinds) { const k = x.kinds, q = this.kinds; if (q.image.width !== k.w || q.image.height !== k.h) q.dispose(); q.image = { data: k.d, width: k.w, height: k.h }; q.needsUpdate = true; this.seen = k; this.late = k.t !== undefined && k.t !== t; this.seenAt = k.t ?? t; if (!(t - this.learnt < 100)) { this.learnt = t; this.remember(k); } }
     else if (this.seen) this.late = true;
@@ -80,13 +90,28 @@ export class Skin {
   /* Where the hand tracker sees her hands: l holds lists of 21 points in the camera picture. The parts network takes a hand that is close to the camera, and the arm behind it, for hair or face now and then. */
   hands(l, t) { const a = this.shown ||= []; a.push({ l, t }); if (a.length > 24) a.shift(); }
   palms(t) {
-    if (!this.u || !this.shown?.length) return; let b = null; for (const q of this.shown) if (!b || Math.abs(q.t - t) < Math.abs(b.t - t)) b = q; const c = this.pad.getContext('2d'), W = this.pad.width, H = this.pad.height, on = Math.abs(b.t - t) < 260; c.globalCompositeOperation = 'source-over'; c.fillStyle = '#000'; c.fillRect(0, 0, W, H); this.u.uHandsOn.value = on ? 1 : 0; this.palm.needsUpdate = true; if (!on) return;
-    c.fillStyle = c.strokeStyle = '#fff'; c.lineCap = c.lineJoin = 'round'; for (const h of b.l) {
+    this.fresh = true; if (!this.u || !this.shown?.length) return; let b = null; for (const q of this.shown) if (!b || Math.abs(q.t - t) < Math.abs(b.t - t)) b = q; const c = this.pad.getContext('2d'), W = this.pad.width, H = this.pad.height, on = Math.abs(b.t - t) < 260; if (on || t - b.t > 1500) this.cover(on ? b : { l: [] }, t); c.globalCompositeOperation = 'source-over'; c.fillStyle = '#000'; c.fillRect(0, 0, W, H); this.u.uHandsOn.value = on ? 1 : 0; this.palm.needsUpdate = true; if (!on) return;
+    c.lineCap = c.lineJoin = 'round'; for (const wide of [1, 0]) for (const h of b.l) {      // red: the hand; green: a good deal round it, for its white border and whatever the points miss
+      c.globalCompositeOperation = 'lighter'; c.fillStyle = c.strokeStyle = wide ? '#0f0' : '#f00';
       const p = h.map(q => [q[0] * W, q[1] * H]), far = (a, b) => Math.hypot(p[a][0] - p[b][0], p[a][1] - p[b][1]), s = Math.max(far(0, 9), far(0, 5), far(5, 17) * 1.25), line = l => { c.beginPath(); l.forEach((i, n) => n ? c.lineTo(...p[i]) : c.moveTo(...p[i])); c.stroke(); };
-      c.lineWidth = s * .27; for (let f = 1; f < 21; f += 4) line([f, f + 1, f + 2, f + 3]); c.beginPath(); [0, 1, 5, 9, 13, 17].forEach((i, n) => n ? c.lineTo(...p[i]) : c.moveTo(...p[i])); c.closePath(); c.fill(); c.stroke();
+      const more = wide * s * .5; c.lineWidth = s * .27 + more; for (let f = 1; f < 21; f += 4) line([f, f + 1, f + 2, f + 3]); c.beginPath(); [0, 1, 5, 9, 13, 17].forEach((i, n) => n ? c.lineTo(...p[i]) : c.moveTo(...p[i])); c.closePath(); c.fill(); c.stroke();
       const m = [(p[5][0] + p[17][0] + p[9][0]) / 3, (p[5][1] + p[17][1] + p[9][1]) / 3]; let dx = p[0][0] - m[0], dy = p[0][1] - m[1], n = Math.hypot(dx, dy) || 1, len = s * 3.4; const e = this.elbows?.filter(q => Math.hypot(q.w[0] * W - p[0][0], q.w[1] * H - p[0][1]) < s * 1.2 && t - q.t < 700)[0]; if (e) { const X = (e.e[0] - e.w[0]) * W, Y = (e.e[1] - e.w[1]) * H, L = Math.hypot(X, Y); if (L > s * .8 && (X * dx + Y * dy) / L / n > -.2) { dx = X; dy = Y; n = L; len = L * 1.15; } }      // the forearm: towards the elbow, or straight on from the hand
-      dx /= n; dy /= n; const a = s * .36, z = s * .5, [x, y] = p[0], X = x + dx * len, Y = y + dy * len; c.beginPath(); c.moveTo(x - dy * a, y + dx * a); c.lineTo(X - dy * z, Y + dx * z); c.lineTo(X + dy * z, Y - dx * z); c.lineTo(x + dy * a, y - dx * a); c.closePath(); c.fill();
+      dx /= n; dy /= n; const a = s * .36 + more * .5, z = s * .5 + more * .7, [x, y] = p[0], X = x + dx * len, Y = y + dy * len; c.beginPath(); c.moveTo(x - dy * a, y + dx * a); c.lineTo(X - dy * z, Y + dx * z); c.lineTo(X + dy * z, Y - dx * z); c.lineTo(x + dy * a, y - dx * a); c.closePath(); c.fill();
     }
+  }
+  /* Is a hand, or the arm behind it, before a head? Then that head is shown as it was before. When the tracker loses a hand that was just there, it is most likely still there. */
+  cover(b, t) {
+    for (const p of this.who) {
+      if (!(t - p.head.t < KEEP)) continue; const over = b.l.some(h => { const q = h.map(v => this.css(v[0], v[1])), m = [5, 9, 17].reduce((a, i) => [a[0] + q[i][0] / 3, a[1] + q[i][1] / 3], [0, 0]), arm = [.6, 1.2, 1.8, 2.4].map(k => [q[0][0] + (q[0][0] - m[0]) * k, q[0][1] + (q[0][1] - m[1]) * k]); return [...q, m, ...arm].some(([x, y]) => { const [a, c] = this.flat(p, 'head', x, y, -2.5); return Math.hypot(a / 11.4, (c - 1.4) / 14.4) < 1; }); });
+      p.since = over ? 0 : p.since + 1; if (over) { p.covered = t; p.gone = 0; } else if (!b.l.length && t - p.covered < 260 && !p.gone) p.gone = t; else if (b.l.length) p.gone = 0;
+    }
+  }
+  hidden(p) { return !p.since || this.t - p.covered < (p.gone ? 1400 : 320); }
+  /* What the memory should look at now, once for every picture: a head that nothing is before, and the chest wherever no hand is. */
+  toLearn() {
+    if (!this.fresh) return []; this.fresh = false; const l = [], look = this.stage.sketch ? 1 : 0; if (this.look !== look) { this.look = look; for (const p of this.who) p.known = [0, 0]; }
+    for (const p of this.who) { const now2 = i => { const n = p.known[i]++; return n < 1 ? 1 : i ? .3 : .5; }; if (p.known[0] > 12 && p.known[1] > 12 && (this.turn = (this.turn || 0) + 1) % 3) continue;      // well known by now: every third look is enough
+      if (p.faced === this.t && !this.hidden(p)) l.push([p.i * 2, now2(0)]); if (this.t - p.posed < 200 && this.t - p.body.t < KEEP) l.push([p.i * 2 + 1, now2(1)]); } return l;
   }
   /* Parts of her that were found in an earlier picture: from a place in the window now to the same place on her then. Moving, tilting and growing are enough, since the parts are mostly outlines. */
   then(a, out) { const o = a.at(this.seenAt), n = a.past[a.past.length - 1]; if (!o || o === n) return out.set(1, 0, 0, 0); const [x, y] = this.stage.screen(n.mid), [X, Y] = this.stage.screen(o.mid), k = o.k / n.k, d = n.roll - o.roll, c = Math.cos(d) * k, s = Math.sin(d) * k; out.set(c, s, X - c * x + s * y, Y - s * x - c * y); }
@@ -146,7 +171,7 @@ export class Skin {
     const b = sum.indexOf(Math.max(...sum)); if (sum[b] > .15) return KINDS[b]; const [a, c] = this.flat(p, zone, x, y, zone === 'head' ? 3 : 4); return zone === 'head' ? Math.hypot(a / 6.8, (c + 1) / 8.6) < 1 ? 'face' : 'hair' : c > 5 ? 'skin' : 'clothes';
   }
   /* ---- painting ---- */
-  easel(p, zone) { return p.easel[zone] ||= (() => { const E = SHEETS[zone], e = new window.AirPaint.Easel(); e.size(E.w, E.h); e.onKeep = () => { if (!this.hush) this.step(() => e.undo()); }; const t = e.tex = new T.CanvasTexture(e.paint); t.flipY = false; t.generateMipmaps = false; t.minFilter = t.magFilter = T.LinearFilter; t.premultiplyAlpha = true; this.u['uPaint' + (p.i * 2 + ZONES.indexOf(zone))].value = t; return e; })(); }
+  easel(p, zone) { return p.easel[zone] ||= (() => { const E = SHEETS[zone], e = new window.AirPaint.Easel(); e.size(E.w, E.h); e.onKeep = () => { this.chain = e.chain; if (!this.hush) this.step(() => e.undo()); this.chain = 0; }; const t = e.tex = new T.CanvasTexture(e.paint); t.flipY = false; t.generateMipmaps = false; t.minFilter = t.magFilter = T.LinearFilter; t.premultiplyAlpha = true; this.u['uPaint' + (p.i * 2 + ZONES.indexOf(zone))].value = t; return e; })(); }
   step(f, quiet) { this.log.push(f); if (this.log.length > STEPS) this.log.shift(); if (!quiet) this.onStep?.(); }      // onStep: for a list of steps kept elsewhere; its undo is undo() here
   /* o: tool, color ('#rrggbb' or 'rainbow'), size 0..2. What it gives goes to move() and end(); null: there is nobody to paint here. */
   begin(o, x, y) {
@@ -158,7 +183,7 @@ export class Skin {
   move(s, x, y) { if (!s || s.done || s.grow) return; if (s.tool === 'eraser') this.scrub(s, x, y); s.x = x; s.y = y; if (s.s) { const at = this.wrap(s.who, s.zone, x, y); s.easel.move(s.s, at.x, at.y); } }
   end(s) {
     if (!s || s.done || s.grow) return; s.done = true; this.strokes = this.strokes.filter(q => q !== s); const n = this.log.length, last = this.log[n - 1]; if (s.s) s.easel.end(s.s);
-    if (s.rubbed) { this.worn(s.who, s.zone); const was = s.was, top = this.log[this.log.length - 1]; if (top && top !== last) { this.log.pop(); this.step(() => { this.restore(was); return top(); }, true); } else this.step(() => { this.restore(was); return true; }); }
+    if (s.rubbed) { this.chain = s.chain; this.worn(s.who, s.zone); const was = s.was, top = this.log[this.log.length - 1]; if (top && top !== last) { this.log.pop(); this.step(() => { this.restore(was); return top(); }, true); } else this.step(() => { this.restore(was); return true; }); this.chain = 0; }
   }
   /* ---- the bucket, and rubbing its dye off again ---- */
   keep() { return { tint: this.who.map(p => ({ ...p.tint })), rub: this.rub.slice() }; }
@@ -191,6 +216,7 @@ export class Skin {
     for (const p of this.who) for (const z of ZONES) { const i = this.layer(p, z), e = p.easel[z], a = p[z], on = this.t - a.t < KEEP * .8 ? 1 : 0; u.uFade.value[i] = clamp(u.uFade.value[i] + (on ? s : -s) * 4, 0, 1); u.uTo.value[i].copy(a.to); this.then(a, u.uThen.value[i]); if (e) { e.tick(s * 1000); if (e.dirty && (this.odd || !e.live.length)) { e.tex.image = e.paint; e.tex.needsUpdate = true; e.dirty = false; } } }
     this.who.forEach((p, i) => { const w = spots[i]; u.uWho.value[i].set(...(w || [-1e5, 0, -1e5, 1])); KINDS.forEach((k, z) => {                 // dye soaks in slowly, also over another one
       const t = p.tint[k], o = u.uTint.value[i * 5 + z]; u.uTone.value[i * 5 + z] = p.tone[z]; if (!t || !t.c && !t.from) { o.w = 0; return; } t.a = Math.min(1, t.a + s / .7); const e = t.a * t.a * (3 - 2 * t.a), f = t.from, c = t.c === 'rainbow' ? [-1, 0, 0] : t.c ? rgb(t.c) : f; const same = !f || f[0] < 0 || c[0] < 0; o.set(...(same ? c : c.map((v, j) => lerp(f[j], v, e))), t.c ? f && !same ? lerp(f[3], 1, e) : e : f[3] * (1 - e)); t.now = [o.x, o.y, o.z, o.w]; if (!t.c && t.a >= 1) p.tint[k] = null; }); });
+    this.who.forEach((p, i) => { p.veil = clamp(p.veil + (p.known[0] > 2 && this.hidden(p) && this.t - p.head.t < KEEP ? s : -s) / .15, 0, 1); this.stage.kid.material.uniforms.uHold.value.setComponent(i * 2, p.veil).setComponent(i * 2 + 1, p.known[1] > 2 ? 1 : 0); });
     const arms = this.arms, me = arms?.p || this.who[0]; u.uArmOf.value = me.i; [0, 2, 1, 3].forEach((n, i) => { const l = arms?.list[n], o = u.uArm.value[i]; if (!l) { o.x = -1e5; return; } const [a, b] = l.map(q => S.screen(q.clone().add(me.body.p).setZ(-50))); o.set(a[0], a[1], b[0], b[1]); }); u.uArmR.value = 5 * me.body.k * S.h / 2 / (50 * S.tan);
     u.uTip.value.forEach((q, i) => { const s = this.strokes[i]; if (s && s.s && s.tool !== 'eraser') { q.x = s.x; q.y = s.y; q.z = S.h * .05; } else q.z = 0; });
     u.uSkin.value = this.used && S.kid.visible && !S.doll ? Math.max(n, 1) : 0; u.uLate.value = this.late ? 1 : 0; u.uRay.value.set(S.w / 2, S.h / 2, S.tan / (S.h / 2));
