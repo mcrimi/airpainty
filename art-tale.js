@@ -1,6 +1,6 @@
 /* Fairy tale and garden: scenes, pages and stickers. Original characters. */
 (function () {
-  const { TAU, HEART, CLOUD, star, put, starAt, hand, bubble, sign, label } = AirArt.kit;
+  const { TAU, HEART, CLOUD, star, put, starAt, hand, bubble, sign, label, word } = AirArt.kit;
 
   /* ---------- helpers ---------- */
   /* A soft closed curve through points, for bodies, bushes and puddles. */
@@ -560,7 +560,7 @@ dragonHead(p, { nap: true }); });
       for (const [x, y] of [[508, 442], [1092, 442], [508, 274], [1092, 274], [508, 616], [1092, 616]]) p.at(x, y, .72, 0, () => p.shape(HEART, .95));
       p.at(800, 184, 1.24, 0, () => { p.shape('M-74,34 L-92,-50 L-44,-12 L0,-76 L44,-12 L92,-50 L74,34 C26,48 -26,48 -74,34Z'); p.oval(0, 10, 18, 20, .95); });
       p.shape('M250,736 L110,752 L160,828 L104,908 L330,908 L330,800Z'); p.shape('M1350,736 L1490,752 L1440,828 L1496,908 L1270,908 L1270,800Z'); p.shape('M206,692 Q800,640 1394,692 L1394,884 Q800,832 206,884Z');
-      const name = label(who) || 'ME', c = p.c, big = 200; c.save(); c.font = `${big}px "Bagel Fat One",Figtree,sans-serif`; const half = Math.min(1080, c.measureText(name).width) / 2; c.restore();
+      const name = label(who) || word('Me').toUpperCase(), c = p.c, big = 200; c.save(); c.font = `${big}px "Bagel Fat One",Figtree,sans-serif`; const half = Math.min(1080, c.measureText(name).width) / 2; c.restore();
       sign(p, name, 800, 762, 1080, big); for (let x = half + 92; x < 550; x += 118) for (const m of [-1, 1]) p.at(800 + m * x, 762 + Math.abs(x) * .03, 1.15, 0, () => p.shape(HEART, .95));     // hearts fill the ribbon beside a short name
       for (const [x, r] of [[60, 80], [1540, 80]]) daisy(p, x, 850, r, 5);
     } },

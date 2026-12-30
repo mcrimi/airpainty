@@ -1,6 +1,6 @@
 /* The scenes to step into: original pictures of two layers, 1600 x 900 each. The child stands between them, about in the middle. */
 (function () {
-  const { TAU, HEART, GLINT, CLOUD, poly, star, put, starAt, note, flower, bubble, rays, beam, lamp, stick, eye, person, hand, legs, shoes, sky, sign, label, CAST } = AirArt.kit;
+  const { TAU, HEART, GLINT, CLOUD, poly, star, put, starAt, note, flower, bubble, rays, beam, lamp, stick, eye, person, hand, legs, shoes, sky, sign, label, word, CAST } = AirArt.kit;
   const floor = (p, y, dip = 40, n = 1) => p.shape(`M-20,${y} C400,${y - dip} 1200,${y - dip} 1620,${y} L1620,920 L-20,920Z`, n);
   const peepers = (p, y, gap, o = {}) => p.both(() => eye(p, gap, y, o));
   const oh = (p, y, w, h = w * .8) => { p.shape(`M${-w},${y} Q0,${y + h * .22} ${w},${y} Q${w * .9},${y + h} 0,${y + h} Q${-w * .9},${y + h} ${-w},${y}Z`, .9); p.line(`M${-w * .62},${y + h * .74} Q0,${y + h * .42} ${w * .62},${y + h * .74}`, .65); };
@@ -9,10 +9,8 @@
   const balloon = (p, x, y, s, d) => p.at(x, y, s, 0, () => { p.line(`M0,64 Q20,120 -6,180 T0,${d}`, .7); p.shape('M-10,76 L10,76 L0,58Z', .8); p.shape('M0,64 C-60,40 -62,-60 0,-66 C62,-60 60,40 0,64Z'); p.line('M-30,-20 Q-28,-42 -10,-50', .6); });
   const gift = (p, x, y, w, h) => { p.shape(`M${x},${y} h${w} v${h} h${-w}Z`); p.shape(`M${x + w * .4},${y} h${w * .2} v${h} h${-w * .2}Z`, .8); p.shape(`M${x - 10},${y - 26} h${w + 20} v30 h${-w - 20}Z`); p.at(x + w / 2, y - 28, w / 150, 0, () => { p.both(() => p.shape('M0,0 C10,-50 70,-56 60,-16 C56,4 20,6 0,0Z', .9)); p.oval(0, -4, 13, 13, .9); }); };
 
-  const DOLL = { x: 800, y: 458, w: 242 };                         // stands in when there is no camera
-  const doll = p => person(p, DOLL.x, DOLL.y, DOLL.w / 180, { back: 'nape', fringe: 'sweep', face: { mouth: 'open' }, body(p) {
-    p.both(() => p.shape('M4,214 L60,214 C66,250 68,300 70,340 L16,340Z')); shoes(p, 40); p.both(() => { p.tube('M52,136 Q128,130 146,44', 42); hand(p, 148, 24, .15); p.shape('M122,56 L168,62 L164,88 L118,80Z', .8); });
-    p.shape('M-58,112 C-20,128 20,128 58,112 C72,140 70,190 68,226 L-68,226 C-70,190 -72,140 -58,112Z'); p.at(0, 168, 1, 0, () => p.shape(star(30, .52), .85)); p.line('M-62,150 L-46,170 M62,150 L46,170', .6); } });
+  const DOLL = { x: 800, y: 440, w: 285 };                         // stands in when there is no camera: head and shoulders, as the child is shown, and no arms
+  const doll = p => person(p, DOLL.x, DOLL.y, DOLL.w / 180, { back: 'nape', fringe: 'sweep', face: { mouth: 'open' }, body(p) { p.shape('M-40,108 C-16,122 16,122 40,108 C84,116 110,134 112,186 L114,310 L-114,310 L-112,186 C-110,134 -84,116 -40,108Z'); p.at(0, 176, 1.1, 0, () => p.shape(star(30, .52), .85)); p.line('M-84,176 L-82,300 M84,176 L82,300', .6); } });
 
   /* ---------- creatures ---------- */
   const fox = (p, x, y, s, flip) => p.at(x, y, s, 0, () => {        // sits, with a bib and a tail like a flame
@@ -32,13 +30,13 @@
     p.shape('M-100,700 C-140,440 -130,260 -90,100 L120,100 C230,300 250,500 250,700Z'); const e = []; for (let i = 0; i <= 26; i++) { const a = -Math.PI * 1.22 + i / 26 * Math.PI * 1.44, r = i % 2 ? 210 : 184; e.push([Math.cos(a) * r * 1.05, Math.sin(a) * r]); } p.shape(poly(e)); for (const a of [-2.6, -2.05, -1.57, -1.08, -.52]) p.oval(Math.cos(a) * 146, Math.sin(a) * 140, 20, 20, .7);
     p.shape('M-130,10 C-140,-80 -60,-110 0,-110 C60,-110 140,-80 130,10 C120,110 60,160 0,160 C-60,160 -120,110 -130,10Z'); p.both(() => p.shape('M44,-88 C50,-150 80,-190 116,-206 C120,-160 116,-110 92,-68Z')); p.shape('M-24,40 C-20,0 -8,-24 0,-34 C8,-24 20,0 24,40Z', .95); peepers(p, -6, 66, { a: 22, b: 27 }); p.both(() => { p.dot(26, 66, 6, 9); p.oval(92, 44, 15, 9, .55); }); oh(p, 86, 52, 44);
   }, flip);
-  const bottle = (p, x, y, s, r, word) => p.at(x, y, s, r, () => { p.shape('M-22,-190 L22,-190 L14,-250 Q0,-262 -14,-250Z'); p.shape('M-40,-160 L-30,-192 L30,-192 L40,-160Z', .95); p.shape('M-44,-160 L44,-160 C84,-120 88,-60 84,200 Q0,224 -84,200 C-88,-60 -84,-120 -44,-160Z'); p.shape('M-84,60 L84,60 L84,150 Q0,170 -84,150Z', .9); sign(p, word, 0, 106, 140, 50); peepers(p, -50, 34, { a: 18, b: 23 }); oh(p, -8, 26, 30); p.both(() => p.tube('M84,20 Q130,0 126,-60', 18)); });
+  const bottle = (p, x, y, s, r, text) => p.at(x, y, s, r, () => { p.shape('M-22,-190 L22,-190 L14,-250 Q0,-262 -14,-250Z'); p.shape('M-40,-160 L-30,-192 L30,-192 L40,-160Z', .95); p.shape('M-44,-160 L44,-160 C84,-120 88,-60 84,200 Q0,224 -84,200 C-88,-60 -84,-120 -44,-160Z'); p.shape('M-84,60 L84,60 L84,150 Q0,170 -84,150Z', .9); sign(p, text, 0, 106, 140, 50); peepers(p, -50, 34, { a: 18, b: 23 }); oh(p, -8, 26, 30); p.both(() => p.tube('M84,20 Q130,0 126,-60', 18)); });
 
   const S = [
     /* ---- K-pop ---- */
     { id: 's-show', set: 'kpop', name: 'World tour', named: true, toys: ['mic', 'star', 'heart'], back(p, who) {
       p.shape('M250,96 L1350,96 L1350,640 L250,640Z'); p.inside('M284,128 L1316,128 L1316,640 L284,640Z', () => { rays(p, 800, 430, 170, 900, 20, .5); p.oval(800, 430, 230); p.oval(800, 430, 180, 180, .8); });
-      p.shape('M420,96 C540,60 1060,60 1180,96 L1160,216 C1050,184 550,184 440,216Z'); sign(p, label(who) ? label(who) + ' live' : 'Live tonight', 800, 144, 620, 84);
+      p.shape('M420,96 C540,60 1060,60 1180,96 L1160,216 C1050,184 550,184 440,216Z'); sign(p, label(who) ? word('{name} live', label(who)) : word('Live tonight'), 800, 144, 620, 84);
       beam(p, 140, 40, -150, 190, 800); beam(p, 1460, 40, -190, 150, 800); lamp(p, 140, 48, 0); lamp(p, 1460, 48, 0);
       p.shape('M-20,920 L-20,730 C300,690 1300,690 1620,730 L1620,920Z'); p.both(() => {}); for (const x of [290, 1310]) { p.shape(`M${x - 190},830 L${x - 170},750 L${x + 170},750 L${x + 190},830Z`); p.oval(x, 750, 170, 26, .9); for (let i = -3; i < 4; i++) p.oval(x + i * 48, 796, 13, 13, .7); }
       person(p, 290, 356, 1.13, CAST.pop); person(p, 1310, 356, 1.13, CAST.cool); sky(p, [['h', 500, 300, 1.1, -.2], ['s', 1090, 300, 1.3, .2], ['h', 1120, 520, .9, .2], ['s', 480, 520, 1.1, -.2], ['g', 60, 300, 1.2], ['g', 1545, 330, 1.2]]);
@@ -143,7 +141,7 @@
     /* ---- Silly ---- */
     { id: 's-burger', set: 'silly', name: 'I am a burger', toys: ['duck', 'ice', 'donut'], back(p) {
       rays(p, 800, 470, 0, 1300, 22, .5); p.oval(800, 520, 560, 420);
-      bottle(p, 215, 560, 1.2, -.08, 'Red'); bottle(p, 1385, 560, 1.2, .08, 'Yum');
+      bottle(p, 215, 560, 1.2, -.08, word('Red')); bottle(p, 1385, 560, 1.2, .08, word('Yum'));
       p.shape(frill(450, 1150, 330, 40, 9, 44)); p.shape('M420,336 C400,90 620,66 800,66 C980,66 1200,90 1180,336 C1190,372 1150,380 1120,378 L480,378 C450,380 410,372 420,336Z'); for (const [x, y, r] of [[560, 170, .4], [650, 120, -.3], [760, 170, .2], [860, 110, -.5], [960, 170, .5], [1060, 220, .8], [520, 260, -.6], [680, 240, .1], [900, 250, -.2]]) p.at(x, y, 1, r, () => p.shape('M0,-18 C12,-6 12,10 0,16 C-12,10 -12,-6 0,-18Z', .8));
       sky(p, [['s', 480, 560, 1, .2], ['s', 1120, 560, 1, -.2], ['g', 90, 150, 1.4], ['g', 1510, 150, 1.4]]);
     }, front(p) {
@@ -180,7 +178,7 @@
       mons.fluff(p, 270, 520, 1.5); mons.sail(p, 1340, 540, 1.4); mons.egg(p, 90, 730, .8); mons.egg(p, 1530, 740, .8); sky(p, [['s', 470, 220, .9], ['h', 1130, 230, .9], ['g', 80, 260, 1.2], ['g', 1520, 260, 1.2]]);
     }, front(p, who) {
       p.shape('M300,800 L1300,800 L1360,920 L240,920Z'); p.shape(frill(270, 1330, 786, 40, 12, 26)); 
-      p.at(800, 740, 1, 0, () => { p.shape('M-190,-10 L190,-10 L190,70 L-190,70Z'); p.shape(frill(-196, 196, -20, 22, 8, 22), .95); p.shape('M-130,-90 L130,-90 L130,-20 L-130,-20Z'); p.shape(frill(-136, 136, -100, 18, 6, 20), .95); for (const x of [-84, -28, 28, 84]) { p.shape(`M${x - 8},-150 L${x + 8},-150 L${x + 8},-98 L${x - 8},-98Z`, .85); p.shape(`M${x},-192 C${x + 14},-172 ${x + 12},-156 ${x},-154 C${x - 12},-156 ${x - 14},-172 ${x},-192Z`, .85); } sign(p, label(who) || 'Hooray', 0, 40, 340, 48); });
+      p.at(800, 740, 1, 0, () => { p.shape('M-190,-10 L190,-10 L190,70 L-190,70Z'); p.shape(frill(-196, 196, -20, 22, 8, 22), .95); p.shape('M-130,-90 L130,-90 L130,-20 L-130,-20Z'); p.shape(frill(-136, 136, -100, 18, 6, 20), .95); for (const x of [-84, -28, 28, 84]) { p.shape(`M${x - 8},-150 L${x + 8},-150 L${x + 8},-98 L${x - 8},-98Z`, .85); p.shape(`M${x},-192 C${x + 14},-172 ${x + 12},-156 ${x},-154 C${x - 12},-156 ${x - 14},-172 ${x},-192Z`, .85); } sign(p, label(who) || word('Hooray'), 0, 40, 340, 48); });
       gift(p, 370, 680, 130, 110); gift(p, 1110, 690, 130, 100); p.at(150, 800, 1.1, -.12, () => { p.shape('M0,-170 L80,60 Q0,90 -80,60Z'); p.oval(0, -172, 24); for (const [x, y] of [[-20, -20], [22, 10], [-34, 40], [4, -70]]) p.oval(x, y, 12, 12, .75); }); p.at(1450, 800, 1.1, .12, () => { p.shape('M0,-170 L80,60 Q0,90 -80,60Z'); p.at(0, -172, .8, 0, () => p.shape(star(40, .52))); p.line('M-28,-70 Q0,-54 24,-94 M-52,0 Q0,30 48,-34 M-72,50 Q10,70 66,14', .9); });
     } },
     /* ---- My name: the letters themselves are 3D pieces ---- */

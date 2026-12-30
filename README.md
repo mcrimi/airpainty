@@ -2,9 +2,13 @@
 
 A quiet coloring book for kids that works with the hands in the air. Stand in front of a webcam and you become a drawing in the picture: a page of a coloring book with you in it. Pinch thumb and finger to paint yourself, and everything around you.
 
-* 116 pictures, and you are inside every one of them.
+* 140 pictures, and you are inside every one of them, small or big as you like.
+* Your hands paint, but they are not part of the drawing.
+* English, French and Spanish.
+* Everybody at home can have a painter of their own, with their own pictures.
 * No sound, no accounts, no ads.
 * The camera picture never leaves your device. Everything runs in the browser.
+* What is painted is kept in this browser, on this device: no server and no cookies. "Clear everything" in the menu removes it all.
 * A mouse, a pen or a finger on a touch screen works too.
 
 ## Try it

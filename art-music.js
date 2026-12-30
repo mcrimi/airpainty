@@ -1,6 +1,6 @@
 /* Music and names: singers, dancers, a studio, a radio, and pages and scenes made out of the child's own name. */
 (function () {
-  const { TAU, HEART, CLOUD, poly, star, put, starAt, flower, rays, sky, label } = AirArt.kit, FONT = '"Bagel Fat One",Figtree,sans-serif';
+  const { TAU, HEART, CLOUD, poly, star, put, starAt, flower, rays, sky, label, word } = AirArt.kit, FONT = '"Bagel Fat One",Figtree,sans-serif';
 
   /* ---------- shapes ---------- */
   const rr = (x, y, w, h, r) => `M${x + r},${y} h${w - 2 * r} a${r},${r} 0 0 1 ${r},${r} v${h - 2 * r} a${r},${r} 0 0 1 ${-r},${r} h${2 * r - w} a${r},${r} 0 0 1 ${-r},${-r} v${2 * r - h} a${r},${r} 0 0 1 ${r},${-r}Z`;
@@ -108,7 +108,7 @@
   };
 
   /* ---------- names ---------- */
-  const letters = who => [...(label(who) || 'Me').toUpperCase()].slice(0, 14);
+  const letters = who => [...(label(who) || word('Me')).toUpperCase()].slice(0, 14);
   /* a long name goes on two lines, broken at a space if there is one, else in the middle */
   const lines = (who, most) => { const L = letters(who); if (L.length <= most) return [L]; const m = L.length / 2, gaps = L.map((l, i) => l === ' ' && i ? i : 0).filter(Boolean).sort((a, b) => Math.abs(a - m) - Math.abs(b - m)), k = gaps[0] || Math.ceil(m); return [L.slice(0, k), L.slice(L[k] === ' ' ? k + 1 : k)]; };
   /* one fat letter round x,y, no wider than w, its capitals h high at most */

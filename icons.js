@@ -21,6 +21,7 @@
     toys: `<path d="M24 4 42 13v21L24 44 6 34V13z" fill="${L}" stroke="${K}"/><path d="M6 13l18 10 18-10M24 23v21" stroke="${K}"/><path d="m24 8 8 4-8 5-8-5z" fill="${C}" stroke="${K}" stroke-width="2"/>`,
     magic: `<path d="m6 38 22-22 5 5-22 22q-3 2-5 0t0-5z" fill="${G}" stroke="${K}"/><path d="m24 20 5 5" stroke="${K}"/><path d="m36 3 2.500 6.500L45 12l-6.500 2.500L36 21l-2.500-6.500L27 12l6.500-2.500z" fill="${C}" stroke="${K}" stroke-width="2"/><path d="M16 6v7M12.500 9.500h7M42 28v7M38.500 31.500h7" stroke="var(--line,${K})"/>`,
     none: `<circle cx="24" cy="24" r="18" fill="${L}" stroke="${K}"/><path d="M12 12l24 24" stroke="${K}" stroke-width="4"/>`,
+    size: `<circle cx="31" cy="15" r="9" fill="${L}" stroke="${K}"/><path d="M16 43c0-11 6-16 15-16s14 5 14 16z" fill="${L}" stroke="${K}"/><circle cx="10" cy="30" r="4.500" fill="${C}" stroke="${K}"/><path d="M3 43c0-5 3-7 7-7s7 2 7 7z" fill="${C}" stroke="${K}"/>`,
     camera: `<path d="M5 13h9l4-6h12l4 6h9v28H5z" fill="${L}" stroke="${K}"/><circle cx="24" cy="26" r="8" fill="${G}" stroke="${K}"/>`,
     pinch: `<path d="M8 44c0-8 1-12 5-17l9-11q3-3 5 0t-1 6l-3 5 8-9q3-3 5 0t0 5l-3 4q5-1 7 3-1 9-9 14" fill="${L}" stroke="${K}"/><circle cx="29" cy="10" r="4" fill="${C}" stroke="${K}"/>`,
     point: `<path d="M17 28V8q0-4 4-4t4 4v14h9q7 0 7 7c0 8-3 15-11 15-7 0-10-2-13-7l-6-9q-2-4 1-5t5 5z" fill="${L}" stroke="${K}"/>`,
@@ -34,6 +35,8 @@
     child: `<circle cx="24" cy="16" r="10" fill="${C}" stroke="${K}"/><path d="M7 44c0-11 7-16 17-16s17 5 17 16z" fill="${C}" stroke="${K}"/>`,
     how: `<path d="M16 17c0-6 4-9 9-9s9 3 9 8c0 7-9 7-9 14" stroke-width="5"/><path d="M25 40h.1" stroke-width="7"/>`,
     wash: `<path d="M24 6c8 10 13 16 13 23a13 13 0 0 1-26 0C11 22 16 16 24 6z" fill="${L}" stroke="${K}"/><path d="M17 29q1 6 7 7" stroke="${K}"/>`,
+    plus: `<path d="M24 9v30M9 24h30" stroke-width="6"/>`,
+    bin: `<path d="M10 15h28l-3 28H13z" fill="${L}" stroke="${K}"/><path d="M6 15h36M18 15V8h12v7M20 23l1 12M28 23l-1 12" stroke="var(--line,${K})"/>`,
     shut: `<path d="m11 11 26 26M37 11 11 37" stroke-width="5.500"/>`,
     back: `<path d="M16 10h26v28H16L4 24zM22 18l12 12M34 18 22 30" fill="${L}" stroke="${K}" stroke-width="3"/>`,
   };

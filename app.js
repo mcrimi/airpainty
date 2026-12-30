@@ -1,31 +1,32 @@
 /* Air paint: a picture to step into and color by hand, in the air. This file is the page: a few big buttons, the shelves, the brushes and the
    hints. camera.js sees, stage.js and paper.js show, paint.js and skin.js keep the paint, coach.js draws the hands, film.js records. */
-const $ = id => document.getElementById(id), now = () => performance.now(), { W, H, PAGES, SETS, STICKERS } = AirArt, { svg } = AirIcons, calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
+const $ = id => document.getElementById(id), now = () => performance.now(), { W, H, PAGES, SETS, STICKERS } = AirArt, { svg } = AirIcons, calm = matchMedia('(prefers-reduced-motion:reduce)').matches, { t: tr, put } = AirWords;
 const clampTo = (v, a, b) => Math.max(a, Math.min(b, v)), pageOf = id => PAGES.find(p => p.id === id);
-const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('air-paint.' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('air-paint.' + k, JSON.stringify(v)); } catch {} } };
+const store = { get(k, d) { try { return JSON.parse(localStorage.getItem(AirPainters.at(k))) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(AirPainters.at(k), JSON.stringify(v)); } catch {} } };
 const KINDS = [['brush', 'Brush'], ['crayon', 'Crayon'], ['water', 'Watery'], ['spray', 'Spray'], ['heart', 'Hearts'], ['star', 'Stars']], TOOLS = [...KINDS.map(k => k[0]), 'fill', 'sticker', 'eraser'];
 const COLORS = [['#e2473b', 'Red'], ['#f08a2c', 'Orange'], ['#f5cb3a', 'Yellow'], ['#4fa858', 'Green'], ['#86c5ea', 'Light blue'], ['#3f6fce', 'Blue'], ['#8257c9', 'Purple'], ['#ee86b4', 'Pink'], ['#f7cdae', 'Skin'], ['#8d5a3a', 'Brown'], ['#26282a', 'Black'], ['rainbow', 'Rainbow']];
+const GROW = [1, 1.35, 1.75, .6];
 const onSheet = c => window.AirSheet?.ink?.(c) || c, RAIN = 'conic-gradient(' + [...AirPaint.HUES, AirPaint.HUES[0]].map(onSheet).join(',') + ')';
 const pick = (k, d, ok) => { const v = store.get(k, d); return ok(v) ? v : d; }, obj = v => v && typeof v === 'object' && !Array.isArray(v) ? v : {};
-const S = { tool: pick('tool', 'brush', v => TOOLS.includes(v) && v !== 'sticker'), kind: pick('kind', 'brush', v => KINDS.some(k => k[0] === v)), color: pick('color', '#e2473b', v => COLORS.some(c => c[0] === v)), size: pick('size', 1, v => [0, 1, 2].includes(v)), inside: !!store.get('inside', true), see: !!store.get('see', true), way: pick('way', 'pinch', v => v === 'pinch' || v === 'point'), who: String(store.get('who', '')).slice(0, 14), sticker: null, stuck: obj(store.get('stuck', {})) };
+const fromStore = () => ({ tool: pick('tool', 'brush', v => TOOLS.includes(v) && v !== 'sticker'), kind: pick('kind', 'brush', v => KINDS.some(k => k[0] === v)), color: pick('color', '#e2473b', v => COLORS.some(c => c[0] === v)), size: pick('size', 1, v => [0, 1, 2].includes(v)), inside: !!store.get('inside', true), see: !!store.get('see', true), way: pick('way', 'pinch', v => v === 'pinch' || v === 'point'), who: String(store.get('who', '')).slice(0, 14), sticker: null, stuck: obj(store.get('stuck', {})) }), S = fromStore();      // read once more when somebody else paints, see painters.js
 const easel = new AirPaint.Easel(), panel = new AirPaper.Panel($('view')), hands = new AirHands.Hands(), coach = new AirCoach($('coach')); hands.mode = S.way;
 let stage = null; try { stage = new AirStage.Stage($('stage')); } catch (e) { console.warn('no stage', e); } const deep = !!stage?.ok, { MASKS, TOYS, FINISH, BASE, WHITE } = window.AirStage || { MASKS: [], TOYS: [] };
 if (!deep) AirArt.flat();                                 // without 3D graphics the plain pages are left
 const FIRST = deep && pageOf('an-cherry') ? 'an-cherry' : 'star', list = v => Array.isArray(v) ? v.filter(id => TOYS.some(t => t.id === id)).slice(0, 4) : [];
-Object.assign(S, { page: pick('at', FIRST, v => !!pageOf(v)), scene: pick('scene', FIRST, v => !!pageOf(v)?.scene), mask: pick('mask3', 'none', v => v === 'none' || MASKS.some(m => m.id === v)), toys: list(store.get('toys3', [])), letters: store.get('letters', null), sketch: store.get('sketch', true) !== false });
+const fromStoreToo = () => Object.assign(S, { page: pick('at', FIRST, v => !!pageOf(v)), scene: pick('scene', FIRST, v => !!pageOf(v)?.scene), mask: pick('mask3', 'none', v => v === 'none' || MASKS.some(m => m.id === v)), toys: list(store.get('toys3', [])), letters: store.get('letters', null), sketch: store.get('sketch', true) !== false, grow: pick('grow', 1, v => GROW.includes(v)) }); fromStoreToo();
 /* what colour each part of the 3D pieces has: {mask: {dragon: {horn: {c, f}}}, toy: {...}, name: [{letter: {c, f}}]} */
 const PAINT = obj(store.get('paint', {})); PAINT.mask = obj(PAINT.mask); PAINT.toy = obj(PAINT.toy); PAINT.name = Array.isArray(PAINT.name) ? PAINT.name.map(obj) : []; const bag = (kind, id) => PAINT[kind][id] = obj(PAINT[kind][id]);
 let scene = false, there = false, trail = [], still = false;       // still: the photo is being taken
 let box = { w: 1, h: 1 }, dpr = 1, page = [0, 0, 1, 1], crop = null, thin = 1, video = null, stream = null, tracker = null, progress = null, flash = 0, stale = true, lines = null;
 
 /* ---------- paintings stay in this browser ---------- */
-const shelf = { db: null, open() { return this.db ||= new Promise((ok, no) => { const r = indexedDB.open('air-paint', 1); r.onupgradeneeded = () => r.result.createObjectStore('paintings'); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); }); },
+const shelf = { db: null, open() { return this.db ||= new Promise((ok, no) => { const r = indexedDB.open('air-paint', 1); r.onupgradeneeded = () => r.result.createObjectStore('paintings'); r.onsuccess = () => { const d = r.result; d.onversionchange = () => { d.close(); this.db = null; }; ok(d); }; r.onerror = () => no(r.error); }); },      // another window wants to delete it: let go
   async run(mode, f) { try { const d = await this.open(); return await new Promise((ok, no) => { const q = f(d.transaction('paintings', mode).objectStore('paintings')); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); }); } catch { return null; } },
-  mem: new Map(), async get(k) { const b = this.mem.get(k) || await this.run('readonly', s => s.get(k)); if (!b) return null; try { return await createImageBitmap(b); } catch { return null; } },
+  turn: 0, mem: new Map(), async get(k) { const b = this.mem.get(k) || await this.run('readonly', s => s.get(k)); if (!b) return null; try { return await createImageBitmap(b); } catch { return null; } },
   put(k, b) { b ? this.mem.set(k, b) : this.mem.delete(k); return this.run('readwrite', s => b ? s.put(b, k) : s.delete(k)); } };
-const keyOf = (id, who = S.who) => (AirArt.usesName(id) ? id + ':' + who.toLowerCase() : id) + (pageOf(id)?.scene && pageOf(id).draw ? '~me' : '');      // what was painted on the plain page of the same name does not fit the scene
+const keyOf = (id, who = S.who) => AirPainters.key((AirArt.usesName(id) ? id + ':' + who.toLowerCase() : id) + (pageOf(id)?.scene && pageOf(id).draw ? '~me' : ''));      // what was painted on the plain page of the same name does not fit the scene
 let here = null, saving = 0;
-const keepPainting = () => { clearTimeout(saving); saving = 0; const k = here; if (!k) return Promise.resolve(); if (!easel.used) return shelf.put(k, null); return new Promise(ok => easel.paint.toBlob(b => ok(b && shelf.put(k, b)))); };
+const keepPainting = () => { clearTimeout(saving); saving = 0; const k = here; if (!k) return Promise.resolve(); if (!easel.used) return shelf.put(k, null); const n = shelf.turn; return new Promise(ok => easel.paint.toBlob(b => ok(b && n === shelf.turn && shelf.put(k, b)))); };      // turn: what was cleared meanwhile does not come back
 const step = e => { trail.push(e); if (trail.length > 120) trail.shift(); };
 /* k: what made this step; c: the pinch it belongs to. A pinch that went through several shapes is several strokes, but one step back. */
 easel.onKeep = () => step({ k: 'paint', c: easel.chain }); if (deep && stage.skin) stage.skin.onStep = () => { step({ k: 'skin', c: stage.skin.chain }); refresh(); };
@@ -42,8 +43,9 @@ async function openPage(id, quiet) {
   S.page = id; store.set('at', id); here = null; scene = now3; if (scene) { S.scene = id; store.set('scene', id); stage.low = LOW.has(id); } $('stage').hidden = !scene; $('view').hidden = scene; $('app').classList.toggle('scene', scene);
   easel.size(scene ? 1600 : W, scene ? 1800 : H); easel.box.length = 1; layout(); rule(); easel.load(img); trail = trail.filter(e => e.k !== 'paint' && !e.page); here = keyOf(id); img?.close?.(); clearTimeout(saving); saving = 0;
   if (scene) { if (!there) stage.stand(AirArt.DOLL); dressUp(); if (!same) stage.open(calm); } if (!same && !quiet && !calm) $(scene ? 'stage' : 'view').animate([{ opacity: 0 }, { opacity: 1 }], { duration: 700, easing: 'ease' }); refresh(); film.mark('page', { id });
-  $(scene ? 'stage' : 'view').setAttribute('aria-label', 'Picture to color: ' + P.name + '. Drag to paint.');
+  titled();
 }
+const titled = () => put($(scene ? 'stage' : 'view'), 'Picture to color: {name}. Drag to paint.', { name: tr(pageOf(S.page).name) }, 'aria-label');
 /* The sheet keeps what it showed and lets go of it slowly. */
 function soften() { if (calm) return; if (scene) { if (!stage?.freeze) return; stage.freeze(); } else { if (!panel.freeze) return; panel.freeze(); } flash = 1; stale = true; }
 /* The lines of the page, and the fields they make. A paper doll is drawn in while nobody stands before the camera. */
@@ -78,7 +80,7 @@ let spelled = '';
 const lettersOn = () => typeof S.letters === 'boolean' ? S.letters : !!pageOf(S.page).letters;
 function dressUp() {
   if (!deep || !scene) return; stage.wear(S.mask, S.mask === 'none' ? {} : bag('mask', S.mask)); for (const q of [...stage.toys]) if (q.id !== 'letter' && !S.toys.includes(q.id)) stage.dropToy(q);
-  for (const id of S.toys) if (!stage.toys.some(q => q.id === id)) stage.addToy(id, bag('toy', id)); const text = lettersOn() ? S.who.trim() || 'Hello' : ''; if (text !== spelled) { spelled = text; stage.name(text, PAINT.name); }
+  for (const id of S.toys) if (!stage.toys.some(q => q.id === id)) stage.addToy(id, bag('toy', id)); const text = lettersOn() ? S.who.trim() || tr('Hello') : ''; if (text !== spelled) { spelled = text; stage.name(text, PAINT.name); }
 }
 const keepPaint = () => store.set('paint', PAINT);
 /* Colour the part under the finger. Two people may wear the same mask, so every copy takes the colour. */
@@ -86,7 +88,7 @@ function tint(h) {
   const { model, key, at } = h, p = model.paint; if (!key) return false; const c = S.tool === 'eraser' ? null : S.color, f = FINISH[S.tool] || 0, was = p[key]; if (c ? was?.c === c && (was.f || 0) === f : !was) return false; const all = () => stage.models(p);
   if (c) p[key] = { c, f }; else delete p[key]; for (const m of all()) m.color(key, c || BASE[key] || WHITE, c ? f : 0, m === model ? at : null); keepPaint(); step(() => { if (was) p[key] = was; else delete p[key]; for (const m of all()) m.look(key, was); keepPaint(); }); taught.paint ||= now(); refresh(); return true;
 }
-if (deep) { stage.lively = !calm; stage.sketch = S.sketch; }
+if (deep) { stage.lively = !calm; stage.sketch = S.sketch; stage.grow = S.grow; }
 function wear(id) { S.mask = S.mask === id ? 'none' : id; store.set('mask3', S.mask); if (!scene) return openPage(S.scene); dressUp(); }
 function toggleToy(id) { const l = [...S.toys], i = l.indexOf(id); if (i >= 0) l.splice(i, 1); else { l.push(id); if (l.length > 4) l.shift(); } S.toys = l; store.set('toys3', l); if (scene) dressUp(); else openPage(S.scene); }
 
@@ -106,7 +108,7 @@ function layout() {
   const open = scene ? tall ? [gap, T, w - 2 * gap, Math.max(80, h - T - B)] : [0, 0, w, h] : null; set('hint', { left: tall ? w / 2 : (L + w - R) / 2, bottom: low, maxWidth: tall ? w - 2 * gap : w - L - R - 16 });
   if (video) { const a = video.videoWidth / video.videoHeight || 16 / 9, z = Math.max(w / a, h) * 1.16; crop = [(w - z * a) / 2, (h - z) / 2, z * a, z]; hands.aspect = a; if (scene && !tall) crop[1] = (h - z) * .15; if (scene && tall) { const c = open[1] + open[3] / 2, k = z * .42; crop[1] = Math.min(0, Math.max(h - z, c - k)); } }       // a little larger than the window, so that a hand at the very edge is still whole for the camera
   if (scene) { stage.foot = tall ? 6 : 40; stage.size({ w, h, dpr, rect: open, crop: crop || [0, 0, 1, 1] }); } coach.size(w, h, Math.min(2, devicePixelRatio || 1)); mid = { L, R, T, B };
-  bookPlace(); set('kinds', tall ? { left: gap, right: gap, bottom: B + 8, top: 'auto', width: 'auto' } : { left: L, top: gap, width: Math.min(430, w - L - R), right: 'auto', bottom: 'auto' }); const mw = Math.min(400, w - 2 * gap); set('more', { right: tall ? gap : R, width: mw, top: T, maxHeight: h - T - gap });
+  bookPlace(); set('kinds', tall ? { left: gap, right: gap, bottom: B + 8, top: 'auto', width: 'auto' } : { left: L, top: gap, width: Math.min(430, w - L - R), right: 'auto', bottom: 'auto' }); const mw = Math.min(400, w - 2 * gap); set('more', { right: tall ? gap : R, width: mw, top: T, maxHeight: h - T - gap }); snug($('bar')); snug($('left'));
   if (easel.box.length > 1) drawLines(); if (!$('book').hidden) fitBook(true); spots = null; stale = true;
 }
 let mid = { L: 0, R: 0, T: 0, B: 0 };
@@ -118,12 +120,14 @@ function bookPlace() {
 new ResizeObserver(layout).observe($('app'));
 
 /* ---------- buttons, all of them good for a finger in the air ---------- */
-/* own: for grown-ups, a hand in the air does not press it. slow: how long a finger must rest on it. */
-const chip = o => { const b = document.createElement('button'); b.className = 'chip ' + (o.cls || ''); b.innerHTML = o.icon ? svg(o.icon) : ''; if (o.text) { const t = document.createElement('span'); t.textContent = o.text; b.append(t); } if (o.label) b.setAttribute('aria-label', o.label); if (o.id) b.id = o.id; if (o.slow) b.dataset.slow = o.slow; if (o.own) b.dataset.own = 1; b.onclick = e => { o.go(e); }; return b; };
+/* own: for grown-ups, a hand in the air does not press it. slow: how long a finger must rest on it. raw: the text is somebody's name and stays as it is. */
+const chip = o => { const b = document.createElement('button'); b.className = 'chip ' + (o.cls || ''); b.innerHTML = o.icon ? svg(o.icon) : ''; if (o.text) { const t = document.createElement('span'); if (o.raw) t.textContent = o.text; else put(t, o.text); b.append(t); } if (o.label) put(b, o.label, 0, 'aria-label'); if (o.id) b.id = o.id; if (o.slow) b.dataset.slow = o.slow; if (o.own) b.dataset.own = 1; b.onclick = e => { o.go(e); }; return b; };
 const act = {
   tool(t) { const again = S.tool === t; S.tool = t; if (KINDS.some(k => k[0] === t)) { S.kind = t; store.set('kind', t); } if (t !== 'sticker') store.set('tool', t); refresh(); return again; },
   paint() { if (KINDS.some(k => k[0] === S.tool)) kinds($('kinds').hidden); else { act.tool(S.kind); kinds(false); } },
   color(c) { S.color = c; store.set('color', c); if (S.tool === 'eraser' || S.tool === 'sticker') act.tool(S.kind); taught.color ||= now(); refresh(); },
+  /* one button for her size in the picture: each press is the next one, and round again */
+  grow() { S.grow = GROW[(GROW.indexOf(S.grow) + 1) % GROW.length]; store.set('grow', S.grow); stage.grow = S.grow; },
   size(n) { S.size = n; store.set('size', n); refresh(); },
   undo() { easel.settle(); stage.skin?.settle(); for (;;) { const e = trail.pop(); if (!e) return refresh(); if (e.k === 'paint') { if (!easel.undo()) continue; } else if (e.k === 'skin') { if (!stage.skin?.undo()) continue; } else e(); if (e.c && trail[trail.length - 1]?.c === e.c) continue; return refresh(); } },
   fresh() {                                                         // a clean page; one undo brings everything back
@@ -142,24 +146,32 @@ const press = (b, on) => b.setAttribute('aria-pressed', !!on);
 function build() {
   const tool = (id, icon, text, go) => { const b = chip({ icon, text, go }); b.id = id; $('left').append(b); return b; };
   tool('paintBtn', S.kind, 'Paint', act.paint); tool('fillBtn', 'fill', 'Fill', () => { kinds(false); act.tool('fill'); }); if (STICKERS.length) tool('stickBtn', 'sticker', 'Stickers', () => book(true, 'sticker')); tool('eraserBtn', 'eraser', 'Eraser', () => { kinds(false); act.tool('eraser'); }); tool('undoBtn', 'undo', 'Undo', act.undo);
-  $('bar').append(chip({ id: 'pagesBtn', cls: 'red', icon: 'pages', text: 'Pictures', go: () => book(true, 'pages') })); if (deep) $('bar').append(chip({ id: 'dressBtn', cls: 'red', icon: 'dress', text: 'Dress up', go: () => book(true, 'mask') }));
+  $('bar').append(chip({ id: 'pagesBtn', cls: 'red', icon: 'pages', text: 'Pictures', go: () => book(true, 'pages') })); if (deep) $('bar').append(chip({ id: 'dressBtn', cls: 'red', icon: 'dress', text: 'Dress up', go: () => book(true, 'mask') }), chip({ id: 'sizeBtn', cls: 'square', icon: 'size', label: 'My size', go: () => act.grow() }));
   $('bar').append(chip({ id: 'saveBtn', icon: 'camera', text: 'Photo', go: () => scene ? photo() : savePicture() }), chip({ id: 'filmBtn', cls: 'own', icon: 'film', label: 'Record a video', own: true, go: () => film.toggle() }), chip({ id: 'moreBtn', cls: 'own', icon: 'more', label: 'For grown-ups', own: true, go: () => more($('more').hidden) }));
   for (const [c, n] of COLORS) { const b = chip({ cls: 'pot', label: n, go: () => act.color(c) }), i = document.createElement('i'); b.append(i); b.dataset.color = c; i.style.setProperty('--k', c === 'rainbow' ? RAIN : onSheet(c)); $('right').append(b); }
-  const a = document.createElement('div'), z = document.createElement('div'); for (const [k, n] of KINDS) { const b = chip({ icon: k, text: n, go: () => { act.tool(k); kinds(false); } }); b.dataset.kind = k; a.append(b); } ['Thin', 'Middle', 'Thick'].forEach((n, i) => { const b = chip({ cls: 'size', label: n + ' brush', go: () => act.size(i) }), d = [14, 26, 42][i]; b.dataset.size = i; b.innerHTML = `<i style="width:${d}px;height:${d}px"></i>`; z.append(b); }); $('kinds').append(a, z);
+  const a = document.createElement('div'), z = document.createElement('div'); for (const [k, n] of KINDS) { const b = chip({ icon: k, text: n, go: () => { act.tool(k); kinds(false); } }); b.dataset.kind = k; a.append(b); } ['Thin brush', 'Middle brush', 'Thick brush'].forEach((n, i) => { const b = chip({ cls: 'size', label: n, go: () => act.size(i) }), d = [14, 26, 42][i]; b.dataset.size = i; b.innerHTML = `<i style="width:${d}px;height:${d}px"></i>`; z.append(b); }); $('kinds').append(a, z);
   $('shotRow').append(chip({ id: 'shotSave', cls: 'red', icon: 'save', text: 'Save', go: () => shotFile && keepFile(shotFile) }), chip({ id: 'shotAgain', icon: 'camera', text: 'Again', go: () => { closeShot(); photo(); } }), chip({ id: 'shotShut', icon: 'shut', text: 'Close', go: closeShot }));
 }
-function refresh() {
-  document.documentElement.style.setProperty('--c', S.color === 'rainbow' ? onSheet('#ee86b4') : onSheet(S.color)); const paints = KINDS.some(k => k[0] === S.tool), p = $('paintBtn'); if (p.kind !== S.kind) { p.kind = S.kind; p.innerHTML = svg(S.kind) + '<span>Paint</span><span class="also" aria-hidden="true"><i></i><i></i><i></i></span>'; }
+function refresh() { if (deep) $('sizeBtn').hidden = !(scene && there);
+  document.documentElement.style.setProperty('--c', S.color === 'rainbow' ? onSheet('#ee86b4') : onSheet(S.color)); const paints = KINDS.some(k => k[0] === S.tool), p = $('paintBtn'); if (p.kind !== S.kind) { p.kind = S.kind; p.innerHTML = svg(S.kind) + `<span data-w="Paint">${tr('Paint')}</span>` + '<span class="also" aria-hidden="true"><i></i><i></i><i></i></span>'; }
   press(p, paints); press($('fillBtn'), S.tool === 'fill'); press($('eraserBtn'), S.tool === 'eraser'); if ($('stickBtn')) press($('stickBtn'), S.tool === 'sticker'); for (const b of $('kinds').querySelectorAll('.chip')) press(b, b.dataset.kind ? b.dataset.kind === S.tool : +b.dataset.size === S.size); for (const b of $('right').children) press(b, b.dataset.color === S.color && S.tool !== 'eraser');
   $('undoBtn').disabled = !trail.length; spots = null; stale = true;
 }
-function kinds(on) { $('kinds').hidden = !on; spots = null; if (on) more(false); }
+/* Words that are too long for their button get a little smaller, they are never cut. */
+function snug(host) {
+  const l = [...host.querySelectorAll('.chip>span:first-of-type')].filter(s => s.offsetWidth); for (const s of l) if (s.style.fontSize) { s.style.fontSize = ''; s.classList.remove('two'); }
+  const g = document.createRange(), k = l.map(s => { const b = s.parentNode, c = getComputedStyle(b), room = Math.min(s.offsetWidth, b.clientWidth - Math.max(8, parseFloat(c.paddingLeft) + parseFloat(c.paddingRight))), z = parseFloat(getComputedStyle(s).fontSize); g.selectNodeContents(s); const w = g.getBoundingClientRect().width; return w > room + .5 ? Math.max(9, z * room / w * .985) : 0; }); l.forEach((s, i) => { if (k[i]) s.style.fontSize = k[i] + 'px'; if (k[i] && k[i] < 11 && host.id === 'grid' && / /.test(s.textContent)) { s.classList.add('two'); for (let z = 11.5; z >= 8.5 && (s.style.fontSize = z + 'px') && s.scrollWidth > s.offsetWidth; z -= .5); } });      // too small to read: rather two lines
+}
+/* Another language: what stands on the page has changed by itself by now. The words drawn in a picture and the 3D letters follow. */
+AirWords.on(() => { for (const id of ['bar', 'left', 'kinds']) snug($(id)); if (!$('more').hidden) { more(true); $('more').querySelector(`[data-lang=${AirWords.lang}]`)?.focus(); } if (!$('book').hidden) fitBook(); spots = null; if (!here) return; titled(); easel.settle(); rule(); dressUp(); });
+document.fonts?.ready.then(() => { snug($('bar')); snug($('left')); });
+function kinds(on) { $('kinds').hidden = !on; spots = null; if (on) { more(false); snug($('kinds')); } }
 
 /* ---------- the shelves: pictures, stickers, masks and toys. Big tiles, page by page, because a hand in the air can not scroll ---------- */
 let theme = 'kpop', filling = 0, kind = 'pages', leaf = 0, items = [], per = 6;
 const TITLE = { pages: 'Pictures', sticker: 'Stickers', mask: 'Dress up', toy: 'Dress up' };
 function book(on, what = kind) {
-  if (on) { more(false); kinds(false); kind = what; leaf = -1; theme = what === 'sticker' && S.sticker ? STICKERS.find(s => s.id === S.sticker).set : pageOf(S.page).set; if (what === 'sticker' && !STICKERS.some(s => s.set === theme)) theme = STICKERS[0].set; $('book').setAttribute('aria-label', TITLE[kind]); bookPlace(); $('book').hidden = false; fillShelf(); }
+  if (on) { more(false); kinds(false); kind = what; leaf = -1; theme = what === 'sticker' && S.sticker ? STICKERS.find(s => s.id === S.sticker).set : pageOf(S.page).set; if (what === 'sticker' && !STICKERS.some(s => s.set === theme)) theme = STICKERS[0].set; put($('book'), TITLE[kind], 0, 'aria-label'); bookPlace(); $('book').hidden = false; $('shelf').key = ''; fillShelf(); }
   else { if (!$('book').hidden && $('book').contains(document.activeElement)) $(kind === 'pages' ? 'pagesBtn' : kind === 'sticker' ? 'stickBtn' : 'dressBtn').focus(); $('book').hidden = true; if (renamed) { renamed = false; if (AirArt.usesName(S.page) && here !== keyOf(S.page)) openPage(S.page); else AirArt.fonts(S.who).then(dressUp); } }
   $('app').classList.toggle('away', on); spots = null; film.mark('shelf', { on, what: kind });
 }
@@ -178,23 +190,23 @@ function fillShelf() {
   }
   head.append(shut); if (leaf < 0) { fitBook(true); const cur = kind === 'pages' ? S.page : kind === 'sticker' ? S.sticker : kind === 'mask' ? S.mask : ''; leaf = Math.max(0, Math.floor(items.findIndex(p => p.id === cur) / per)); } fitBook();
 }
-const ICON = { pattern: 'ta-s-shield' };
+const ICON = { pattern: 'ta-s-shield', dream: 'an-sp-moon', size: 'ta-s-lady', wonder: 'an-sp-scope' };
 /* How many tiles fit, as large as possible but never fewer than a handful. dry: only measure. */
 function fitBook(dry) {
-  const b = $('book'), wide = b.clientWidth - 32, small = $('app').classList.contains('narrow'), aw = small ? 40 : 72, tabs = $('tabs')?.children.length || 1; $('tabs')?.style.setProperty('--tc', kind === 'mask' || kind === 'toy' ? 2 : small ? Math.min(6, Math.max(4, Math.ceil(tabs / (box.w > box.h ? 2 : 3)))) : Math.ceil(tabs / 2));
-  const keys = wide > 760 ? 15 : wide > 500 ? 10 : 6; b.style.setProperty('--kc', keys); b.style.setProperty('--kh', clampTo(box.h * .07, 38, 54) + 'px'); $('shelf').style.setProperty('--aw', aw + 'px');
+  const b = $('book'), wide = b.clientWidth - 32, small = $('app').classList.contains('narrow'), aw = small ? 40 : 72, tabs = $('tabs')?.children.length || 1, word = small ? 72 : 130 * (+$('app').style.getPropertyValue('--z') || 1); let rows = small && box.w < box.h ? 3 : 2; while ($('tabs')?.clientWidth / Math.ceil(tabs / rows) < word + 7 && rows < 5) rows++; $('tabs')?.style.setProperty('--tc', kind === 'mask' || kind === 'toy' ? 2 : Math.ceil(tabs / rows));      // as many rows as the longest word needs
+  const keys = wide > 760 ? 15 : wide > 500 ? 10 : 6; b.style.setProperty('--kc', keys); b.style.setProperty('--kh', clampTo(box.h * .07, 38, 54) + 'px'); $('shelf').style.setProperty('--aw', aw + 'px'); snug($('head'));
   const top = $('head').offsetHeight + $('spellBox').offsetHeight + (small ? 40 : 64), side = b.classList.contains('side'), w = side ? wide : wide - 2 * aw - 20, h = b.clientHeight - top - (side ? aw + 24 : 14), g = small ? 8 : 14, cap = small ? 34 : 44, ratio = kind === 'pages' ? .75 : 1, least = Math.min(items.length, $('spellBox').children.length ? 3 : kind === 'pages' ? small ? 4 : 6 : side ? small ? 4 : 6 : small ? 6 : 10); let best = { t: 0, c: 1, r: 1 };
   for (let c = 1; c <= 7; c++) for (let r = 1; r <= 5; r++) if (c * r >= least) { const t = Math.min((w - (c - 1) * g) / c, ((h - (r - 1) * g) / r - cap) / ratio + 16); if (t > best.t + 2) best = { t, c, r }; }
-  per = best.c * best.r; const n = Math.ceil(items.length / per); leaf = clampTo(leaf, Math.min(leaf, 0), n - 1); const s = $('shelf').style; s.setProperty('--gc', best.c); s.setProperty('--tw', Math.max(60, best.t) + 'px'); if (!dry || $('grid')) tiles(n); spots = null;
+  per = best.c * best.r; const n = Math.ceil(items.length / per); leaf = clampTo(leaf, Math.min(leaf, 0), n - 1); const s = $('shelf').style; s.setProperty('--gc', best.c); s.setProperty('--pw', best.t < 110 && kind === 'pages' ? Math.max(60, best.t) - 16 + 'px' : '100%'); s.setProperty('--tw', Math.max(60, best.t < 110 && kind === 'pages' ? Math.min(130, (w - (best.c - 1) * g) / best.c) : best.t) + 'px'); if (!dry || $('grid')) tiles(n); spots = null;      // where only tiny pictures fit, their names still get some room
 }
 const TILES = new WeakMap();
 function tiles(n) {
-  if (leaf < 0) return; const s = $('shelf'), key = [kind, theme, leaf, per, S.who, items.length].join(), was = s.key === key; if (was && $('grid')) return; s.key = key;
+  if (leaf < 0) return; const s = $('shelf'), key = [kind, theme, leaf, per, S.who, items.length, AirWords.lang].join(), was = s.key === key; if (was && $('grid')) return; s.key = key;
   const go = d => () => { leaf += d; s.key = ''; tiles(n); spots = null; }, prev = chip({ cls: 'turn', icon: 'prev', label: 'Back', go: go(-1) }), next = chip({ cls: 'turn', icon: 'next', label: 'More', go: go(1) }), grid = document.createElement('div'); grid.id = 'grid'; grid.className = kind; prev.disabled = leaf <= 0; next.disabled = leaf >= n - 1; $('book').classList.toggle('one', n < 2);
   const jobs = []; for (const m of items.slice(leaf * per, leaf * per + per)) {
-    const cv = document.createElement('canvas'), b = chip({ text: m.name, go: () => take(m.id) }); cv.width = kind === 'pages' ? 4 : 3; cv.height = 3; b.prepend(cv); b.dataset.piece = m.id; if (m.scene && !deep) { const t = document.createElement('i'); t.className = 'in'; t.innerHTML = svg('child'); t.setAttribute('role', 'img'); t.setAttribute('aria-label', 'You stand in this one'); b.append(t); } press(b, chosen(m.id)); grid.append(b); jobs.push([cv, m.id]);
+    const cv = document.createElement('canvas'), b = chip({ text: m.name, go: () => take(m.id) }); cv.width = kind === 'pages' ? 4 : 3; cv.height = 3; b.prepend(cv); b.dataset.piece = m.id; if (m.scene && !deep) { const t = document.createElement('i'); t.className = 'in'; t.innerHTML = svg('child'); t.setAttribute('role', 'img'); put(t, 'You stand in this one', 0, 'aria-label'); b.append(t); } press(b, chosen(m.id)); grid.append(b); jobs.push([cv, m.id]);
   }
-  s.replaceChildren(prev, grid, next); const mine = s.key, run = async () => { const from = now(); do { const j = jobs.shift(); if (!j || s.key !== mine || $('book').hidden) return; const [cv, id] = j; if (kind === 'pages') await thumb(cv, id); else small(cv, kind, id); cv.classList.add('made'); } while (now() - from < 12); setTimeout(run); }; run();      // a few at a time, so that the picture keeps moving
+  s.replaceChildren(prev, grid, next); snug(grid); const mine = s.key, run = async () => { const from = now(); do { const j = jobs.shift(); if (!j || s.key !== mine || $('book').hidden) return; const [cv, id] = j; if (kind === 'pages') await thumb(cv, id); else small(cv, kind, id); cv.classList.add('made'); } while (now() - from < 12); setTimeout(run); }; run();      // a few at a time, so that the picture keeps moving
 }
 /* Small pictures of stickers, masks and toys are kept, and those on the first leaf of the wardrobe are made while nothing else happens: opening it shows them all at once. */
 const kept = new Map();
@@ -219,25 +231,25 @@ async function thumb(cv, id) {
 }
 let renamed = false;                                                // the open page may show the old name
 function speller(changed) {                                         // a name, spelled in the air or typed
-  const d = document.createElement('div'); d.id = 'spell'; const i = Object.assign(document.createElement('input'), { id: 'who', maxLength: 14, placeholder: 'Spell your name', autocomplete: 'off', spellcheck: false, value: S.who }); i.setAttribute('aria-label', 'Your name');
-  const set = v => { S.who = v.slice(0, 14); store.set('who', S.who); if (i.value !== S.who) i.value = S.who; changed(); renamed = true; }; i.oninput = () => set(i.value); i.onkeydown = e => { if (e.key === 'Enter') i.blur(); }; const k = document.createElement('div'); k.id = 'keys';
-  for (const l of 'ABCDEFGHIJKLMNÑOPQRSTUVWXYZ-') k.append(chip({ cls: 'key', text: l, go: () => set(S.who + l) })); k.append(chip({ cls: 'key wide', text: 'Rub out', go: () => set(S.who.slice(0, -1)) })); d.append(i, k); return d;
+  const d = document.createElement('div'); d.id = 'spell'; const i = Object.assign(document.createElement('input'), { id: 'who', maxLength: 14, autocomplete: 'off', spellcheck: false, value: S.who }); put(i, 'Spell your name', 0, 'placeholder'); put(i, 'Your name', 0, 'aria-label');
+  const set = v => { S.who = v.normalize('NFC').slice(0, 14); store.set('who', S.who); if (i.value !== S.who) i.value = S.who; changed(); renamed = true; }; i.oninput = () => set(i.value); i.onkeydown = e => { if (e.key === 'Enter') i.blur(); }; const k = document.createElement('div'); k.id = 'keys';
+  for (const l of 'ABCDEFGHIJKLMNÑOPQRSTUVWXYZÇ-') k.append(chip({ cls: 'key', raw: true, text: l, go: () => set(S.who + l) })); k.append(chip({ cls: 'key', icon: 'eraser', label: 'Rub out', go: () => set(S.who.slice(0, -1)) })); d.append(i, k); return d;
 }
 
 /* ---------- for grown-ups ---------- */
 function more(on) {
   $('moreBtn').setAttribute('aria-expanded', !!on); if (!on) { $('more').hidden = true; spots = null; return; } kinds(false);
-  const opt = (icon, text, small, on, go) => { const b = chip({ icon, text, own: true, go: e => { go(e); if (!$('more').hidden) more(true); } }); if (small) { const s = document.createElement('small'); s.textContent = small; b.append(s); } if (on !== null) press(b, on); return b; }, talk = $('more').querySelector('.talk') || Object.assign(document.createElement('div'), { className: 'talk', innerHTML: '<claude-comment></claude-comment><claude-share></claude-share>' });
+  const opt = (icon, text, small, on, go) => { const b = chip({ icon, text, own: true, go: e => { go(e); if (!$('more').hidden) more(true); } }); if (small) { const s = document.createElement('small'); put(s, small); b.append(s); } if (on !== null) press(b, on); return b; }, talk = $('more').querySelector('.talk') || Object.assign(document.createElement('div'), { className: 'talk', innerHTML: '<claude-comment></claude-comment><claude-share></claude-share>' });
   const flip = (k, f) => () => { S[k] = !S[k]; store.set(k, S[k]); stale = true; f?.(); };
   $('more').replaceChildren(opt('how', 'How it works', '', null, () => { more(false); how(true); }), opt('magic', 'Color the rest', '', null, () => { more(false); act.magic(); }), opt('lines', 'Inside the lines', S.inside ? 'On' : 'Off', S.inside, flip('inside')), scene ? opt('eye', 'Draw me', S.sketch ? 'You are a drawing' : 'You are a photo', S.sketch, flip('sketch', () => { stage.sketch = S.sketch; })) : opt('eye', 'Show me', S.see ? 'Behind the page' : 'Off', S.see, flip('see')), opt('pinch', 'Pinch', 'Close two fingers to paint', S.way === 'pinch', () => way('pinch')), opt('point', 'One finger', 'Paint as you point', S.way === 'point', () => way('point')), opt('camera', stream ? 'Stop camera' : 'Start camera', '', null, () => { more(false); stream ? stopCamera() : startCamera(); }), opt('film', 'My videos', '', null, () => { more(false); film.open(); }));
-  if (cams.length > 1) { const s = document.createElement('select'); s.id = 'cams'; s.setAttribute('aria-label', 'Camera'); cams.forEach((c, i) => s.append(new Option(c.label || 'Camera ' + (i + 1), c.deviceId, false, c.deviceId === camId))); s.onchange = () => startCamera(s.value); $('more').append(s); }
-  $('more').append(talk); $('more').hidden = false; spots = null;
+  if (cams.length > 1) { const s = document.createElement('select'); s.id = 'cams'; put(s, 'Camera', 0, 'aria-label'); cams.forEach((c, i) => s.append(new Option(c.label || tr('Camera {n}', { n: i + 1 }), c.deviceId, false, c.deviceId === camId))); s.onchange = () => startCamera(s.value); $('more').append(s); }
+  $('more').append(AirWords.choice(), ...AirPainters.menu(opt), talk); $('more').hidden = false; spots = null;
 }
 function way(w) { S.way = hands.mode = w; store.set('way', w); for (const b of brushes.values()) b.lift(); hands.list.forEach(h => { h.down = false; h.since = 0; }); say(w === 'pinch' ? 'Pinch thumb and finger to paint' : 'Point with one finger to paint, open your hand to stop', 4000); }
 const CARDS = [['raise', 'Hold up your hand'], ['pinch', 'Close two fingers, and you paint'], ['paint', 'Keep them closed and move'], ['pick', 'Pinch a color to take it'], ['self', 'Paint yourself']];
 function how(on) {
   $('how').hidden = !on; $('app').classList.toggle('away', on); spots = null; if (!on || $('how').children.length) return; const h = document.createElement('h2'), u = document.createElement('ul'); h.textContent = 'How it works'; h.className = 'aloud';
-  for (const [k, t] of CARDS) { const l = document.createElement('li'), c = document.createElement('canvas'); c.dataset.card = k; l.append(c, t); u.append(l); } $('how').append(h, u, chip({ id: 'howShut', cls: 'red', text: 'OK', go: () => how(false) }));
+  for (const [k, t] of CARDS) { const l = document.createElement('li'), c = document.createElement('canvas'); c.dataset.card = k; l.append(c, t); u.append(l); } $('how').append(h, u, chip({ id: 'howShut', cls: 'red', text: 'OK', go: () => how(false) })); AirWords.page($('how'));
 }
 /* The small moving pictures of the gestures, wherever they are on the page. */
 function playCards(host, t) { for (const c of host.querySelectorAll('canvas[data-card]')) { const w = Math.round(c.clientWidth * Math.min(2, devicePixelRatio || 1)), h = Math.round(c.clientHeight * Math.min(2, devicePixelRatio || 1)); if (!w) continue; if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } AirCoach.card(c, c.dataset.card, calm ? 1500 : t); } }
@@ -245,7 +257,7 @@ function playCards(host, t) { for (const c of host.querySelectorAll('canvas[data
 /* ---------- saving the picture ---------- */
 const use = n => window.claude?.use ? window.claude.use(n).catch(() => null) : Promise.resolve(null), downloads = use('downloads');
 let shotFile = null;
-const plainName = s => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''), fileName = () => [S.who, pageOf(S.page).name].map(plainName).filter(Boolean).join('-') + '.png';
+const plainName = s => s.toLowerCase().replace(/œ/g, 'oe').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''), fileName = () => [S.who, tr(pageOf(S.page).name)].map(plainName).filter(Boolean).join('-') + '.png';
 const blobOf = cv => new Promise((ok, no) => cv.toBlob(b => b ? ok(b) : no(new Error('no picture'))));
 /* Hand a file to the person. true: saved, or they said no. */
 async function give(b, name) {
@@ -276,12 +288,12 @@ async function photo() {
 }
 function framed(pic) {                                              // an instant photo: a paper border with the name under the picture
   const m = Math.round(pic.width * .028), foot = Math.round(pic.width * .085), cv = Object.assign(document.createElement('canvas'), { width: pic.width + 2 * m, height: pic.height + m + foot }), c = cv.getContext('2d'); c.fillStyle = '#f0efe9'; c.fillRect(0, 0, cv.width, cv.height); c.drawImage(pic, m, m); c.strokeStyle = '#26282a'; c.lineWidth = m * .16; c.strokeRect(m, m, pic.width, pic.height); c.lineWidth = m * .24; c.strokeRect(m * .12, m * .12, cv.width - m * .24, cv.height - m * .24);
-  c.fillStyle = '#26282a'; c.textBaseline = 'middle'; const y = pic.height + m + foot * .52, size = foot * .56; c.font = `${size}px "Bagel Fat One", sans-serif`; c.fillText(S.who || pageOf(S.page).name, m * 1.2, y); c.textAlign = 'right'; c.font = `${size * .62}px "Bagel Fat One", sans-serif`; c.fillText(S.who ? pageOf(S.page).name : 'Air paint', cv.width - m * 1.2, y); return cv;
+  c.fillStyle = '#26282a'; c.textBaseline = 'middle'; const y = pic.height + m + foot * .52, size = foot * .56; c.font = `${size}px "Bagel Fat One", sans-serif`; c.fillText(S.who || tr(pageOf(S.page).name), m * 1.2, y); c.textAlign = 'right'; c.font = `${size * .62}px "Bagel Fat One", sans-serif`; c.fillText(S.who ? tr(pageOf(S.page).name) : 'Air paint', cv.width - m * 1.2, y); return cv;
 }
 
 /* ---------- a brush per hand ---------- */
 let spots = null; const HOLD = { pot: 420, left: 620, other: 900, tile: 1800 };      // a hand that is up while its owner looks at the pictures must not open one
-const front = () => ['take', 'shot', 'how', 'book', 'wait'].find(id => !$(id).hidden);      // a card that has the screen to itself
+const front = () => ['sure', 'people', 'take', 'shot', 'how', 'book', 'wait'].find(id => !$(id).hidden);      // a card that has the screen to itself
 function chips() {                                                  // what a finger can pick now, with its place and how far around it still counts
   if (spots) return spots; const f = front(), from = f ? [$(f)] : [$('bar'), $('left'), $('right'), $('kinds')], o = $('app').getBoundingClientRect();
   return spots = from.flatMap(f => [...f.querySelectorAll('.chip')]).filter(b => b.offsetWidth).map(b => { let x = 0, y = 0, e = b; for (; e && e !== $('app'); e = e.offsetParent) { x += e.offsetLeft - (e.scrollLeft && e !== b ? e.scrollLeft : 0) + (e !== b ? e.clientLeft : 0); y += e.offsetTop - (e.scrollTop && e !== b ? e.scrollTop : 0) + (e !== b ? e.clientTop : 0); } const pot = b.classList.contains('pot'), side = b.parentNode === $('left'); return { b, dead: b.disabled || !!b.dataset.own, x, y, w: b.offsetWidth, h: b.offsetHeight, up: !!b.closest('.card'), far: pot ? 26 : 18, hold: +b.dataset.slow || (pot ? HOLD.pot : side ? HOLD.left : b.dataset.piece ? HOLD.tile : HOLD.other) }; });
@@ -294,7 +306,7 @@ function chipAt(x, y, cur, closing) {
 }
 /* On a button, even one that can not be pressed now: nobody means to paint there. */
 const onButton = (x, y) => chips().some(s => x > s.x && y > s.y && x < s.x + s.w && y < s.y + s.h);
-const inCard = (x, y) => ['kinds', 'more', 'book', 'how', 'shot', 'take'].some(id => { const c = $(id); return !c.hidden && x > c.offsetLeft && y > c.offsetTop && x < c.offsetLeft + c.offsetWidth && y < c.offsetTop + c.offsetHeight; });
+const inCard = (x, y) => ['kinds', 'more', 'book', 'how', 'shot', 'take', 'people', 'sure'].some(id => { const c = $(id); return !c.hidden && x > c.offsetLeft && y > c.offsetTop && x < c.offsetLeft + c.offsetWidth && y < c.offsetTop + c.offsetHeight; });
 const toPage = (x, y) => [(x - page[0]) / page[2] * W, (y - page[1]) / page[3] * H];
 /* Is there something to paint here, and which field is it? only: the picture a stroke has begun in */
 function place(x, y, only) {
@@ -352,7 +364,7 @@ class Brush {
     this.calm = down && this.taken && !this.chip && !front() && !inCard(x, y) && this.dx === undefined && this.did?.parentElement === $('right') && Math.hypot(this.vx, this.vy) < 260 ? (this.calm || 0) + ms : 0; if (this.calm > 260) this.taken = false;
     this.ring = this.chip && !this.fired && !down && this.t > 90 && !(at.wait > 1e8) ? Math.min(1, this.t / (at.wait || at.hold)) : null; const free = !this.chip && !inCard(x, y) && !front() && !(onButton(x, y) && !this.busy), p = free ? place(x, y) : null; this.over = p && !onMe(x, y, p) ? easel.aim(p[0], p[1]) : 0;
     if (down && !this.taken && !this.chip) { if (this.busy) pull(this, x, y); else if (p && !(this.filled && S.tool === 'fill')) { if (grip(this, x, y)) this.filled = S.tool === 'fill'; } }
-    if (!down) this.filled = false; this.glass = down && scene && !!(this.stroke || this.skin); this.shut = down && this.taken && !this.chip ? this.shut + ms : 0;
+    if (!down) this.filled = false; this.shut = down && this.taken && !this.chip ? this.shut + ms : 0;
     const g = this.hand?.gap ?? 1, px = scene ? stage.layer(1)[2] / 1600 : page[2] / W;
     const old = now() - (this.hand?.t ?? 0) > 260; coach.pointer(this.id, { x: clampTo(x, 4, box.w - 4), y: clampTo(y, 4, box.h - 4), gap: S.way === 'pinch' ? clampTo((g - AirHands.T.on) / .55, 0, 1) : down ? 0 : 1, down, color: S.color === 'rainbow' ? 'rainbow' : onSheet(S.color), tool: S.tool, over: this.chip ? 'button' : null, ring: this.ring, side: this.hand?.side || 'Right', size: AirPaint.SIZES[S.size] * px, faint: old || !free && !this.chip });
   }
@@ -372,13 +384,20 @@ addEventListener('keydown', e => { if ($('app').hidden || /INPUT|TEXTAREA/.test(
 
 /* ---------- what to do next: one hint at a time, shown rather than told, and only when it is needed ---------- */
 const taught = { paint: 0, page: 0, color: 0, self: 0, sticker: 0, press: 0, last: 0 }; let close = 0, note = null, lastHand = 0, firstHand = 0, nobody = 0, begun = 0, held = null;
-const say = (text, ms = 3000) => { note = { text, till: now() + ms }; $('said').textContent = text; };
+const say = (text, ms = 3000) => { note = { text, till: now() + ms }; put($('said'), text); };
 /* A large field that is still white and in reach, to show the first stroke in. */
 function goodSpot() {
   let best = null, most = 0; for (let j = 0; j < 7; j++) for (let i = 0; i < 9; i++) { const x = mid.L + 70 + (box.w - mid.L - mid.R - 260) * i / 8, y = mid.T + 60 + (box.h - mid.T - mid.B - 170) * j / 6, p = place(x, y); if (!p || onMe(x, y, p) || stage?.personAt?.(x, y)) continue; const id = easel.aim(p[0], p[1]), n = easel.box[id]?.n || 0, q = place(x + 150, y + 24); if (!n || !q || easel.at(q[0], q[1]) !== id) continue; const v = Math.min(n, 9e4) - Math.hypot(x - box.w * .32, y - box.h * .45) * 40; if (v > most || !best) { most = v; best = [x, y]; } }
   return best || [box.w * .34, box.h * .5];
 }
 /* A hint is not a nag: it stays for a while, then it goes, and comes back only once or twice. */
+/* Where the figure stands that shows how to paint oneself: beside the child, between two of them, or above her where there is no room beside her. Never before a face. */
+const figure = () => clampTo(Math.min(box.h * .27, box.w * .3), 110, 220);
+function beside() {
+  const l = stage.skin.who.filter(p => stage.skin.t - p.head.t < 1500).map(p => stage.spot(p.head.p)), s = figure(), a = l[0], y = box.h * .5; if (!a) return [mid.L + 150, y];
+  if (l[1] && Math.abs(a[0] - l[1][0]) > 300) return [(a[0] + l[1][0]) / 2, y]; const left = Math.min(...l.map(q => q[0] - 14 * q[2] * stage.skin.who[0].head.k)) - mid.L; if (left > s * 1.5) return [mid.L + Math.min(150, left / 2), y];
+  return [mid.L + s * .9, Math.max(mid.T + s * .75, Math.min(...l.map(q => q[1] - 20 * q[2] * stage.skin.who[0].head.k)) - s * .6)];
+}
 const turns = {};
 function may(key, t, times = 2, stay = 6000, rest = 30000) {
   const q = turns[key] ||= { n: 0, end: -1e9 }; if (q.on && (t - q.last > 200 || t - q.from > stay)) { q.on = false; q.end = t; if (q.last - q.from < 1200) q.n--; }      // one that was cut off at once has not been seen
@@ -393,19 +412,19 @@ function guide(t) {
   else if (soon && !quiet && (progress !== null || taught.paint)) { const p = howFar(); s = p < HEAVY ? 'Getting ready to see you' : 'Almost ready'; $('load').style.width = p * 100 + '%'; }
   else if (stream && scene && mirror && (!there || nobody && t - nobody > 1500)) { s = 'Step in front of the camera'; g = { do: 'back', at: [box.w / 2, box.h * .5] }; }
   else if (stream && tracker) {
-    if (stage?.faces[0]?.near > 1.6) close ||= t; else close = 0; if (close && t - close > 2500) { s = 'Take a step back'; g = { do: 'back', at: [mid.L + 150, box.h * .5] }; }
+    if (stage?.faces[0]?.near > 2.1) close ||= t; else close = 0; if (close && t - close > 2500) { s = 'Take a step back'; g = { do: 'back', at: [mid.L + 150, box.h * .5] }; }
     else if (t - lastHand > (taught.paint ? 9000 : 2000)) { s = 'Hold up your hand'; if (!taught.paint || t - lastHand > 20000) g = { do: 'raise', at: [mid.L + 150, box.h * .52] }; }
     else if (!quiet && (hand?.shut > 1600 || hand?.hand?.shy && t - hand.hand.shy > 2200 && t - taught.last > 6000) && may('open', t, 3, 5000, 12000)) { s = 'Open your fingers, then pinch'; g = { do: 'pinch', at: [clampTo(hand.x + 150, mid.L + 90, box.w - mid.R - 90), clampTo(hand.y, mid.T + 90, box.h - 170)] }; }
     else if (quiet) held = null;
-    else if (!taught.paint && me && t - firstHand > 1500) { s = pinch ? 'Pinch and paint yourself' : 'Point and paint yourself'; g = { do: 'self', at: [mid.L + 150, box.h * .5] }; }
+    else if (!taught.paint && me && t - firstHand > 1500) { s = pinch ? 'Pinch and paint yourself' : 'Point and paint yourself'; g = { do: 'self', at: at('self', beside) }; }
     else if (!taught.paint && t - firstHand > 1500) { s = pinch ? 'Pinch and move to paint' : 'Point and move to paint'; const p = at('paint', goodSpot); g = { do: 'paint', at: p, to: [p[0] + 150, p[1] + 24] }; }
     else if (taught.paint && !taught.color && t - taught.paint > 9000 && idle && may('color', t)) { s = 'Pinch a color'; const b = [...$('right').children].find(b => b.dataset.color !== S.color && b.offsetTop > box.h * .2) || $('right').firstChild, c = chips().find(c => c.b === b); if (c) g = { do: 'pick', at: [c.x + c.w / 2, c.y + c.h / 2], color: b.dataset.color === 'rainbow' ? 'rainbow' : onSheet(b.dataset.color) }; }
-    else if (me && taught.color && !taught.self && t - taught.color > 6000 && idle && may('self', t)) { s = 'Paint yourself too'; g = { do: 'self', at: [mid.L + 150, box.h * .5] }; }
+    else if (me && taught.color && !taught.self && t - taught.color > 6000 && idle && may('self', t)) { s = 'Paint yourself too'; g = { do: 'self', at: at('self', beside) }; }
     else if (taught.self && taught.color && !taught.page && t - Math.max(taught.self, taught.color) > 12000 && idle && may('page', t)) { s = 'Now paint what is around you'; const p = at('page', goodSpot); g = { do: 'paint', at: p, to: [p[0] + 150, p[1] + 24] }; }
     else if (S.tool === 'sticker' && !taught.sticker) { s = pinch ? 'Pinch, then let go to stick it' : 'Point where it should go'; g = { do: 'place', at: at('place', goodSpot) }; }
     else if (taught.last && t - taught.last > 25000 && hand && may('again', t, 9, 8000, 40000)) { s = pinch ? 'Pinch to paint' : 'Point to paint'; const p = at('again', goodSpot); g = { do: 'paint', at: p, to: [p[0] + 150, p[1] + 24] }; }
   } else if (!stream && !taught.paint && t - begun > 1200) s = 'Drag to paint'; else if (!stream && S.tool === 'sticker' && !taught.sticker) s = 'Put it where you like';
-  if (g) coach.show({ color, size: clampTo(Math.min(box.h * .27, box.w * .3), 110, 220), to: null, ...g }); else coach.hide(); if (guide.s !== s) { guide.s = s; $('hintText').textContent = s; film.mark('hint', { s }); } $('hint').hidden = !s;
+  if (g) coach.show({ color, size: figure(), to: null, ...g }); else coach.hide(); if (guide.s !== s) { guide.s = s; put($('hintText'), s); film.mark('hint', { s }); } $('hint').hidden = !s;
 }
 
 /* ---------- the wait at the beginning ---------- */
@@ -416,7 +435,7 @@ const lobby = { room: null, state: 'new', since: 0,
     if (this.state === 'new') { this.state = 'on'; this.since = t; this.room = new AirWait($('waitArt'), onSheet); el.hidden = false; el.classList.remove('gone'); spots = null; more(false); kinds(false); film.mark('wait', { on: true }); }
     const failed = !on && !stream, p = on ? howFar() : 1, done = this.room.step(failed ? this.room.p : p, ms, calm); el.setAttribute('aria-valuenow', Math.round(this.room.p * 100));
     const text = asking && t - asking > 900 ? 'Allow the camera, so you can be in the picture' : p < HEAVY ? t - lastByte > 9000 ? 'The internet is slow. Still loading' : 'Getting your picture ready' : done ? 'Here you are' : 'Almost ready';
-    if (text !== this.text && !failed) $('waitText').textContent = $('said').textContent = this.text = text; $('waitNote').style.visibility = asking && t - asking > 900 ? 'hidden' : ''; if (failed || !on && done) this.end();
+    if (text !== this.text && !failed) put($('waitText'), text), put($('said'), text), this.text = text; $('waitNote').style.visibility = asking && t - asking > 900 ? 'hidden' : ''; if (failed || !on && done) this.end();
   },
   end() { if (this.state !== 'on') return; this.state = 'over'; const el = $('wait'), s = now(); el.classList.add('gone'); film.mark('wait', { ms: Math.round(s - this.since) }); setTimeout(() => { el.hidden = true; spots = null; $('app').focus(); }, calm ? 0 : 700); lastHand = s; begun = s; },
   skip() { this.end(); $('wait').hidden = true; spots = null; } };
@@ -462,7 +481,7 @@ const film = AirFilm({ box: () => box, picture: () => scene ? $('stage') : plain
   facts: () => { const q = stream?.getVideoTracks()[0]?.getSettings() || {}; return { browser: navigator.userAgent, window: [box.w, box.h, devicePixelRatio], page: S.page, who: S.who.length, mask: S.mask, way: S.way, hands: AirHands.T, camera: stream && { width: q.width, height: q.height, fps: q.frameRate }, tracker: tracker && { on: tracker.delegate, ms: Math.round(tracker.ms), thread: tracker.thread }, mirror: mirror && { on: mirror.delegate, ms: Math.round(mirror.ms) } }; } });
 
 /* ---------- start ---------- */
-function enter(cam) { AirPoster.stop(); $('app').insertBefore($('stage'), $('view')); $('poster').hidden = true; $('app').hidden = false; flash = 0; if (deep) stage.fold = { back: 0, front: 0, kid: 0 }; layout(); refresh(); openPage(S.page, true); $('app').focus(); if (cam) startCamera(); }
+function enter(cam) { AirPainters.begin(); AirPoster.stop(); $('app').insertBefore($('stage'), $('view')); $('poster').hidden = true; $('app').hidden = false; flash = 0; if (deep) stage.fold = { back: 0, front: 0, kid: 0 }; layout(); refresh(); openPage(S.page, true); $('app').focus(); if (cam) startCamera(); }
 window.AirSheet?.css?.(); build(); refresh(); requestAnimationFrame(frame);
 addEventListener('DOMContentLoaded', () => { $('start').onclick = () => enter(true); $('mouse').onclick = () => enter(false); if (window.early) $(window.early).click(); });      // whoever pressed before all was here is not forgotten
 addEventListener('pagehide', () => { if (saving) keepPainting(); }); document.addEventListener('visibilitychange', () => { if (document.hidden && saving) keepPainting(); });

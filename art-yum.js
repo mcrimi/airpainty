@@ -1,6 +1,6 @@
 /* More drawings: good food, things that go, calm patterns and some silly friends. */
 (function () {
-  const { TAU, HEART, DROP, CLOUD, poly, star, put, starAt, sign, label } = AirArt.kit;
+  const { TAU, HEART, DROP, CLOUD, poly, star, put, starAt, sign, label, word } = AirArt.kit;
   const ring = (n, f, turn = 0) => { for (let i = 0; i < n; i++) f(i / n * TAU + turn, i); };
 
   /* ---------- small helpers ---------- */
@@ -187,7 +187,7 @@
     const tier = (y, w, h) => { p.shape(`M${600 - w},${y} L${600 + w},${y} L${600 + w},${y + h} Q600,${y + h + 26} ${600 - w},${y + h}Z`); }, drip = (y, w, n, h) => { const k = 2 * w / n; let d = `M${600 - w - 12},${y - 14} Q600,${y - 34} ${600 + w + 12},${y - 14}`; d += ` L${600 + w + 12},${y + 20}`; for (let i = n - 1; i >= 0; i--) { const x = 600 - w + i * k, l = i % 2 ? h : h * .55; d += ` C${x + k * .96},${y + 20 + l} ${x + k * .3},${y + 20 + l} ${x + (i ? 0 : -12)},${y + 20}`; } p.shape(d + 'Z'); };
     tier(618, 400, 170); for (let i = 0; i < 6; i++) if (i !== 2 && i !== 3) p.shape(`M${200 + i * 133},640 Q${266 + i * 133},770 ${333 + i * 133},640Z`, .95); drip(618, 400, 6, 0);
     p.at(600, 718, 1, 0, () => { const door = 'M-78,82 L-78,-6 C-78,-98 78,-98 78,-6 L78,82Z'; p.shape(door); p.inside(door, () => mouse(p, 0, 62, .86, false, 'open')); });     // someone lives in the cake
-    tier(446, 316, 160); sign(p, label(who) || 'Hooray', 600, 552, 560, 104);
+    tier(446, 316, 160); sign(p, label(who) || word('Hooray'), 600, 552, 560, 104);
     drip(446, 316, 8, 46); tier(294, 222, 140); for (const x of [455, 600, 745]) put(p, HEART, x, 384, 1.25); drip(294, 222, 6, 38); tier(176, 130, 106); drip(176, 130, 4, 60);
     for (const x of [512, 600, 688]) { p.shape(`M${x - 19},86 h38 v76 h-38Z`); p.line(`M${x - 7},112 l14,-6 M${x - 7},134 l14,-6`, 1.2); p.at(x, 48, 1.1, 0, () => p.shape(DROP)); }
     gift(p, 20, 730, 160, 140); gift(p, 1020, 730, 160, 140);
@@ -458,7 +458,7 @@
     p.shape('M330,96 H1270 V720 H330Z M484,690 H1116 V450 C1116,76 484,76 484,450Z'); p.line('M452,690 V450 C452,34 1148,34 1148,450 V690', .95);        // the arch is high: she may be tall
     side(m => { const x = X(m, 409); p.shape(`M${x - 40},430 Q${x},388 ${x + 40},430 V640 H${x - 40}Z`); put(p, HEART, x, 520, .9); });        // biscuit shutters
     icing(p, 330, 1270, 96, 10, 24);
-    p.shape('M196,700 H1404 V876 H196Z'); sign(p, label(who) || 'Hooray', 800, 812, 800, 132); icing(p, 196, 1404, 700, 12, 40);
+    p.shape('M196,700 H1404 V876 H196Z'); sign(p, label(who) || word('Hooray'), 800, 812, 800, 132); icing(p, 196, 1404, 700, 12, 40);
     p.shape('M120,868 H1480 Q1480,912 1400,912 H200 Q120,912 120,868Z');
     mouse(p, 236, 756, 1.1, false, 'open', { f: () => { p.shape('M-40,-78 L0,-158 L40,-78 Q0,-62 -40,-78Z'); p.oval(0, -160, 15); limb(p, 'M36,40 Q60,34 72,8'); mitt(p, 76, -2, 17); } });
     gift(p, 1276, 740, 176, 130);

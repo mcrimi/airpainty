@@ -171,7 +171,7 @@
 
   /* ---------- the pages ---------- */
   const sky = (p, list) => { for (const [k, x, y, s, r] of list) k === 's' ? starAt(p, x, y, 26 * s, r || 0) : k === 'g' ? put(p, GLINT, x, y, s, r) : k === 'h' ? put(p, HEART, x, y, s, r) : k === 'n' ? note(p, x, y, s, r) : k === 'c' ? put(p, CLOUD, x, y, s, r) : k === 'b' ? bubble(p, x, y, 26 * s) : flower(p, x, y, s); };
-  const label = s => (s || '').trim();
+  const label = s => (s || '').trim(), word = (s, name) => root.AirWords ? root.AirWords.t(s, { name }) : s.replace('{name}', name);      // word: what is written in a picture, in the language of the page
   function sign(p, text, x, y, w, h, r = 0) {                                    // lettering to colour, fitted into a box
     const c = p.c; p.at(x, y, 1, r, () => {
       let f = h; c.font = `${f}px ${FONT}`; const m = c.measureText(text).width; if (m > w) f *= w / m;
@@ -189,7 +189,7 @@
     } },
     { id: 'group', set: 'kpop', name: 'The band', draw(p, who) {
       for (let i = 0; i < 9; i++) p.shape(`M${i * 150 - 80},0 L${i * 150 + 20},0 L${600 + (i * 150 - 580) * .16 + 8},420 L${600 + (i * 150 - 680) * .16},420Z`, .6);
-      p.shape('M150,70 C420,30 780,30 1050,70 L1030,222 C780,186 420,186 170,222Z'); p.line('M172,90 C430,52 770,52 1028,90 M190,202 C430,168 770,168 1010,202', .6); sign(p, label(who) ? 'Team ' + label(who) : 'We are stars', 600, 126, 640, 92);
+      p.shape('M150,70 C420,30 780,30 1050,70 L1030,222 C780,186 420,186 170,222Z'); p.line('M172,90 C430,52 770,52 1028,90 M190,202 C430,168 770,168 1010,202', .6); sign(p, label(who) ? word('Team {name}', label(who)) : word('We are stars'), 600, 126, 640, 92);
       p.shape('M-10,910 L-10,770 C300,720 900,720 1210,770 L1210,910Z'); p.line('M-10,810 C300,760 900,760 1210,810', .8);
       person(p, 262, 440, 1.12, { ...CAST.cool, lean: -.04 }); person(p, 938, 440, 1.12, { ...CAST.curl, lean: .04 }); person(p, 600, 402, 1.2, CAST.fan);
       sky(p, [['h', 84, 330, 1, -.2], ['s', 430, 300, 1.1, .2], ['g', 1130, 320, 1.1], ['s', 772, 296, 1], ['g', 60, 610, 1], ['h', 1140, 620, .9, .2]]);
@@ -206,7 +206,7 @@
         p.at(0, -128, .7, 0, () => p.shape(HEART, .85));
       });
       p.at(250, 720, 1, -.2, () => { p.shape('M-150,-90 L150,-90 Q164,-90 164,-76 L164,86 Q164,100 150,100 L-150,100 Q-164,100 -164,86 L-164,-76 Q-164,-90 -150,-90Z'); p.shape('M-134,-66 L134,-66 L134,40 L-134,40Z', .8); p.shape('M-90,-26 L90,-26 A24,24 0 0 1 90,26 L-90,26 A24,24 0 0 1 -90,-26Z', .8); p.oval(-78, 0, 19, 19, .8); p.oval(78, 0, 19, 19, .8); p.shape(star(12, .6, 6), .5); p.shape('M-86,100 L-70,56 L70,56 L86,100Z', .8); p.line('M-118,-48 L118,-48', .6); });
-      p.at(950, 716, 1, .16, () => { p.shape('M-104,-140 L104,-140 Q118,-140 118,-126 L118,146 Q118,160 104,160 L-104,160 Q-118,160 -118,146 L-118,-126 Q-118,-140 -104,-140Z'); p.shape('M-92,-116 L92,-116 L92,92 L-92,92Z', .85); p.inside('M-92,-116 L92,-116 L92,92 L-92,92Z', () => { put(p, HEART, -62, -84, .5); starAt(p, 62, -84, 17); person(p, 0, 6, .74, { ...CAST.cool, face: { wink: true, mouth: 'smile' } }); }); sign(p, label(who) || 'Best fan', 0, 126, 190, 44); });
+      p.at(950, 716, 1, .16, () => { p.shape('M-104,-140 L104,-140 Q118,-140 118,-126 L118,146 Q118,160 104,160 L-104,160 Q-118,160 -118,146 L-118,-126 Q-118,-140 -104,-140Z'); p.shape('M-92,-116 L92,-116 L92,92 L-92,92Z', .85); p.inside('M-92,-116 L92,-116 L92,92 L-92,92Z', () => { put(p, HEART, -62, -84, .5); starAt(p, 62, -84, 17); person(p, 0, 6, .74, { ...CAST.cool, face: { wink: true, mouth: 'smile' } }); }); sign(p, label(who) || word('Best fan'), 0, 126, 190, 44); });
       sky(p, [['g', 600, 130, 1.2], ['s', 470, 170, .9, .3], ['s', 730, 170, .9], ['h', 90, 500, 1, -.3], ['h', 1110, 480, 1, .3], ['n', 600, 830, .9, 0], ['g', 80, 90, 1], ['g', 1120, 90, 1]]);
     } },
     { id: 'dance', set: 'kpop', name: 'Street dance', draw(p) {
@@ -366,7 +366,7 @@
 
   /* A name in fat letters that lean and overlap like stickers: a rim to colour, the letters, and a pattern inside them. */
   function big(p, who, x, y, w, h, pattern) {
-    const c = p.c, words = (label(who) || 'Your name').toUpperCase().split(/\s+/), lines = [];
+    const c = p.c, words = (label(who) || word('Your name')).toUpperCase().split(/\s+/), lines = [];
     const all = words.join(' '); if (words.length > 1 && all.length > 8) { let best = 1; for (let i = 1; i < words.length; i++) if (Math.abs(words.slice(0, i).join(' ').length - words.slice(i).join(' ').length) < Math.abs(words.slice(0, best).join(' ').length - words.slice(best).join(' ').length)) best = i; lines.push(words.slice(0, best).join(' '), words.slice(best).join(' ')); } else lines.push(all);
     const lh = h / lines.length * (lines.length > 1 ? 1.12 : 1); c.save(); c.textAlign = 'left'; c.textBaseline = 'alphabetic'; c.lineJoin = 'round';
     const set = lines.map((t, n) => {
@@ -416,5 +416,5 @@
     /* Without 3D graphics nobody can stand in a picture: what also exists as a plain page is shown as one, the rest is left out. */
     flat = () => { for (let i = PAGES.length; i--;) if (PAGES[i].scene) { if (PAGES[i].draw) PAGES[i].scene = false; else PAGES.splice(i, 1); } };
   root.AirArt = { W, H, PAGES, STICKERS, add, flat, placed: () => [], SETS: [['kpop', 'K-pop'], ['anime', 'Anime'], ['tale', 'Fairy tale'], ['animals', 'Animals'], ['sea', 'Sea'], ['garden', 'Garden'], ['space', 'Space'], ['yum', 'Yummy'], ['go', 'Things that go'], ['pattern', 'Patterns'], ['name', 'My name']], render, fonts, usesName: id => /^n-|group|fankit/.test(id) || !!PAGES.find(p => p.id === id)?.named,
-    kit: { Pen, TAU, HEART, GLINT, DROP, CLOUD, poly, star, put, starAt, note, flower, bubble, rays, beam, lamp, stick, eye, face, person, hand, mic, legs, shoes, sky, sign, label, CAST } };
+    kit: { Pen, TAU, HEART, GLINT, DROP, CLOUD, poly, star, put, starAt, note, flower, bubble, rays, beam, lamp, stick, eye, face, person, hand, mic, legs, shoes, sky, sign, label, word, CAST } };
 })(window);

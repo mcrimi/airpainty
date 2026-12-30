@@ -427,7 +427,7 @@
   AirArt.add({ pages, stickers });
 
   /* ---------- the child in every picture: a back and a front for the plain pages ---------- */
-  const { CLOUD, sign, label } = AirArt.kit, disc = r => `M${-r},0 A${r},${r} 0 0 1 ${r},0 A${r},${r} 0 0 1 ${-r},0Z`;
+  const { CLOUD, sign, label, word } = AirArt.kit, disc = r => `M${-r},0 A${r},${r} 0 0 1 ${r},0 A${r},${r} 0 0 1 ${-r},0Z`;
   const spin = (a, r, x = 0, y = 0) => [f1(x + Math.cos(a) * r), f1(y + Math.sin(a) * r)];
   const birdie = (p, x, y, s, r, flip) => p.at(x, y, s, r, () => {            // looks to the left, 180 wide
     p.shape('M58,6 C100,-6 118,-30 126,-34 C130,-4 110,34 66,44Z'); p.shape('M-68,-14 L-108,4 L-66,18Z', .9); p.shape('M-72,8 C-76,-62 70,-66 76,6 C78,60 40,74 0,74 C-44,74 -70,56 -72,8Z');
@@ -437,7 +437,7 @@
   const RIB = 'M470,250 C560,90 900,70 1060,190 C1200,310 1206,520 1110,690 C1050,796 560,800 440,730 C330,660 210,740 260,820 C300,870 420,870 500,850';
   /* A name on a banner: every letter is a field of its own, they dance a little, and long names get smaller. */
   const NAME = (p, who, x, y, W, H) => {
-    const c = p.c, t = [...(label(who) || 'Hello').toUpperCase()], font = f => { c.font = `${f}px "Bagel Fat One",Figtree,sans-serif`; }; let f = H * 1.34; font(f);
+    const c = p.c, t = [...(label(who) || word('Hello')).toUpperCase()], font = f => { c.font = `${f}px "Bagel Fat One",Figtree,sans-serif`; }; let f = H * 1.34; font(f);
     const air = q => q * (t.length < 6 ? .3 - .04 * t.length : .05), wide = q => t.reduce((s, l) => s + c.measureText(l).width + air(q), 0); if (wide(f) > W) { f *= W / wide(f); font(f); }
     let at = x - wide(f) / 2; t.forEach((l, i) => { const k = c.measureText(l).width + air(f); if (l.trim()) sign(p, l, at + k / 2, y + (i % 2 ? 1 : -1) * f * .03, 999, f, (i % 2 ? 1 : -1) * .05); font(f); at += k; });
   };

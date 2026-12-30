@@ -71,7 +71,7 @@
       const id = this.aim(x, y), fill = o.tool === 'fill'; if (fill && !id) return null;
       // a stroke stays in the picture where it began, so its sheet is no larger than that
       const top = this.half && y >= this.half ? this.half : 0, tall = this.half || this.H, cv = this.spare.pop() || canvas(this.W, tall), c = cv.getContext('2d'); c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over'; c.clearRect(0, 0, this.W, tall); c.translate(0, -top); c.lineCap = c.lineJoin = 'round';
-      const s = { ...o, cv, c, b: null, top, foot: top + tall, id: (o.inside || fill) && id ? id : 0, r: SIZES[o.size] * ({ water: 1.35, spray: 1.5, eraser: 1.25, heart: .95, star: .95 }[o.tool] || 1), x, y, mx: x, my: y, len: Math.random() * 720, gone: 1e9, wide: 1, t: 0, hairs: o.tool === 'brush' ? hairs() : null, tone: null, run: 0 };
+      const s = { ...o, cv, c, b: null, top, foot: top + tall, id: (o.inside || fill) && id ? id : 0, r: SIZES[o.size] * (o.scale || 1) * ({ water: 1.35, spray: 1.5, eraser: 1.25, heart: .95, star: .95 }[o.tool] || 1), x, y, mx: x, my: y, len: Math.random() * 720, gone: 1e9, wide: 1, t: 0, hairs: o.tool === 'brush' ? hairs() : null, tone: null, run: 0 };
       s.mode = o.tool === 'eraser' ? 'destination-out' : o.tool === 'water' ? 'multiply' : 'source-over'; s.alpha = o.tool === 'water' ? .85 : 1;
       if (!this.used) this.was = false; this.live.push(s); this.used = true;
       if (fill) { const b = this.box[id]; s.grow = 6; s.far = Math.max(...[[b.x, b.y], [b.x + b.w, b.y], [b.x, b.y + b.h], [b.x + b.w, b.y + b.h]].map(q => Math.hypot(q[0] - x, q[1] - y))); }

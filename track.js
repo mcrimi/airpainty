@@ -139,8 +139,8 @@
     const help = async () => { tried = true; try { side = await begin({ kinds: true, at: o.at, wasm: o.wasm, looks: o.looks }); if (shut || side.thread === 'page') { side.close(); side = null; } } catch (e) { console.warn('no parts', e); } }; if (eye.late) help();
     return { ...eye, close() { shut = true; eye.close(); side?.close(); },
       async look(img, t) {
-        if (side && !busy && now() > free) { busy = true; const form = img.height / img.width; c.drawImage(img, 0, 0, 256, 256); side.look(sq.transferToImageBitmap(), t, { form }).then(r => { r.img?.close(); got = { d: r.d, w: r.w, h: r.h, t, tiny: r.tiny, ms: r.ms }; free = now() + r.ms * 2; }, e => { console.warn(e); side = null; }).finally(() => { busy = false; }); }
-        const seen = await eye.look(img, t); if (seen.late && !tried) help(); if (got) { seen.kinds = got; got = null; } return seen;
+        let sent = false; if (side && !busy && now() > free) { busy = sent = true; const form = img.height / img.width; c.drawImage(img, 0, 0, 256, 256); side.look(sq.transferToImageBitmap(), t, { form }).then(r => { r.img?.close(); got = { d: r.d, w: r.w, h: r.h, t, tiny: r.tiny, ms: r.ms }; free = now() + r.ms * 2; }, e => { console.warn(e); side = null; }).finally(() => { busy = false; }); }
+        const seen = await eye.look(img, t); if (seen.late && !tried) help(); if (got) { seen.kinds = got; got = null; } seen.sent = sent; return seen;      // sent: this very picture is what the parts will be told of
       } };
   }
 

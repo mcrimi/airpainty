@@ -626,7 +626,7 @@
 
   /* The name in fat letters with one rim round all of them to colour. It fits its box with 1 and with 14 letters. */
   function fat(p, who, x, y, w, h, end = 1250) {               // the paint pots cover what lies right of end
-    const c = p.c, t = ((who || '').trim() || 'Your name').toUpperCase(), F = f => `${f}px "Bagel Fat One",Figtree,sans-serif`; let f = h; c.save(); c.font = F(f); f = Math.min(f, f * w / (c.measureText(t).width * 1.06)); c.font = F(f); c.textAlign = 'center'; c.textBaseline = 'alphabetic'; c.lineJoin = 'round';
+    const c = p.c, t = ((who || '').trim() || AirArt.kit.word('Your name')).toUpperCase(), F = f => `${f}px "Bagel Fat One",Figtree,sans-serif`; let f = h; c.save(); c.font = F(f); f = Math.min(f, f * w / (c.measureText(t).width * 1.06)); c.font = F(f); c.textAlign = 'center'; c.textBaseline = 'alphabetic'; c.lineJoin = 'round';
     const cap = c.measureText('H').actualBoundingBoxAscent, gap = f * .05, all = [...t], wide = all.map(l => c.measureText(l).width), sum = wide.reduce((a, b) => a + b, 0) + gap * (all.length - 1); let at = Math.min(x, end - sum / 2) - sum / 2;
     const set = all.map((l, i) => { const q = { l, x: at + wide[i] / 2, y: y + cap / 2 + (i % 2 ? 1 : -1) * f * .035, r: i % 2 ? .05 : -.05, w: wide[i] }; at += wide[i] + gap; return q; }).filter(q => q.l.trim()), each = g => { for (const q of set) p.at(q.x, q.y, 1, q.r, () => g(q)); }, rim = Math.min(30, f * .15);
     each(q => { c.strokeStyle = '#000'; c.lineWidth = rim * 2 + 14; c.strokeText(q.l, 0, 0); }); each(q => { c.strokeStyle = '#fff'; c.lineWidth = rim * 2; c.strokeText(q.l, 0, 0); });
